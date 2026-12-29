@@ -97,26 +97,6 @@ The content script detects a Catalog Item or RITM from the page URL, reads the i
 
 The extension then builds a variable-by-variable impact map and injects the badges into the related list and catalog form.
 
-## Current limitations
-
-- UI Policies and Client Scripts linked through a **Variable Set** are not included yet.
-- Only logic linked directly to the Catalog Item is mapped.
-- Client Script badges are shown for scripts linked to a specific variable, typically `onChange` scripts. Item-wide scripts such as `onLoad` and `onSubmit` still appear in the general Client Scripts view.
-- Badge counts include active logic. Inactive records can still be inspected in the panel lists.
-
-## Roadmap
-
-- [x] Floating panel with UI Policy details
-- [x] Badges beside variables in the related list
-- [x] Clickable UI Policy, variable, and Client Script views
-- [x] Readable conditions with encoded-query copy
-- [x] Draggable panel with configurable shortcut
-- [ ] Variable Set UI Policies and Client Scripts
-- [ ] Show which UI Policies are firing with the current form values
-- [ ] Richer RITM view
-- [ ] Screenshots and demo GIF
-- [ ] Chrome Web Store release
-
 ## Status
 
 Current version: **0.4.2**

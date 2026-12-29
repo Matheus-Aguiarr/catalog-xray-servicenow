@@ -97,26 +97,6 @@ O content script detecta um Catalog Item ou RITM pela URL da página, lê o `sys
 
 Depois, a extensão monta um mapa de impacto variável por variável e injeta os badges na related list e no formulário do catálogo.
 
-## Limitações atuais
-
-- UI Policies e Client Scripts ligados por **Variable Set** ainda não são incluídos.
-- Apenas a lógica ligada diretamente ao Catalog Item é mapeada.
-- Badges de Client Script aparecem para scripts ligados a uma variável específica, normalmente scripts `onChange`. Scripts do item inteiro, como `onLoad` e `onSubmit`, continuam aparecendo na visão geral de Client Scripts.
-- As contagens dos badges incluem lógica ativa. Registros inativos ainda podem ser inspecionados nas listas do painel.
-
-## Roadmap
-
-- [x] Painel flutuante com detalhes das UI Policies
-- [x] Badges ao lado das variáveis na related list
-- [x] Visões clicáveis de UI Policies, variáveis e Client Scripts
-- [x] Condições legíveis com cópia da encoded query
-- [x] Painel arrastável com atalho configurável
-- [ ] UI Policies e Client Scripts de Variable Sets
-- [ ] Mostrar quais UI Policies estão disparando com os valores atuais do formulário
-- [ ] Visão de RITM mais completa
-- [ ] Screenshots e GIF de demonstração
-- [ ] Publicação na Chrome Web Store
-
 ## Status
 
 Versão atual: **0.4.2**

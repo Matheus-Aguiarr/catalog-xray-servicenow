@@ -126,12 +126,114 @@
       if (variable) affected.add(variable.sys_id);
       policy.actions.push({ ...a, variableLabel: label, variableName: variable?.name || a.variable_name });
     }
-    return { policies: [...policyById.values()], affectedCount: affected.size };
+    return { policies: [...policyById.values()], affectedCount: affected.size, varById };
   }
 
   // ---------- 5. Painel visual ----------
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const OPERATORS = [
+    ["ISNOTEMPTY", "is not empty"],
+    ["ISEMPTY", "is empty"],
+    ["STARTSWITH", "starts with"],
+    ["ENDSWITH", "ends with"],
+    ["NOTLIKE", "does not contain"],
+    ["LIKE", "contains"],
+    ["NOTIN", "is not one of"],
+    ["IN", "is one of"],
+    ["BETWEEN", "between"],
+    ["!=", "!="],
+    [">=", ">="],
+    ["<=", "<="],
+    ["=", "="],
+    [">", ">"],
+    ["<", "<"],
+  ];
+
+  function parseCondition(raw, varById) {
+    if (!raw) return [];
+    return raw
+      .split("^")
+      .filter((part) => part && part !== "EQ" && !part.startsWith("ORDERBY"))
+      .map((part) => {
+        let joiner = "AND";
+        let clause = part;
+        if (clause.startsWith("OR")) {
+          joiner = "OR";
+          clause = clause.slice(2);
+        } else if (clause.startsWith("NQ")) {
+          joiner = "OR";
+          clause = clause.slice(2);
+        }
+
+        const ioMatch = clause.match(/^IO:([0-9a-f]{32})(.*)$/i);
+        const variable = ioMatch ? varById.get(ioMatch[1]) : null;
+        const rest = ioMatch ? ioMatch[2] : clause;
+        const operator = OPERATORS.find(([token]) => rest.startsWith(token));
+
+        if (!operator) {
+          return { joiner, field: variable?.name || clause, operator: "", value: "" };
+        }
+        const [token, label] = operator;
+        let value = rest.slice(token.length);
+        if (token === "BETWEEN") value = value.replace("@", " and ");
+        if (token === "IN" || token === "NOTIN") value = value.split(",").join(", ");
+        return {
+          joiner,
+          field: variable?.name || (ioMatch ? `IO:${ioMatch[1].slice(0, 8)}...` : clause.slice(0, clause.length - rest.length)),
+          label: variable?.question_text || "",
+          operator: label,
+          value,
+        };
+      });
+  }
+
+  function conditionHtml(policy, varById) {
+    const raw = policy.catalog_conditions || "";
+    if (!raw) {
+      return '<div class="cx-cond"><span class="cx-cond-label">when</span><span class="cx-muted">no condition</span></div>';
+    }
+    const clauses = parseCondition(raw, varById)
+      .map((clause, index) => {
+        const joiner = index ? `<span class="cx-joiner">${clause.joiner}</span>` : "";
+        const value = clause.value
+          ? `<span class="cx-cond-value">${esc(clause.value)}</span>`
+          : "";
+        const label = clause.label && clause.label !== clause.field
+          ? `<span class="cx-cond-question">${esc(clause.label)}</span>`
+          : "";
+        return `${joiner}<span class="cx-clause" title="${esc(clause.label || clause.field)}">
+          <span class="cx-cond-field">${esc(clause.field)}</span>
+          ${label}
+          <span class="cx-cond-operator">${esc(clause.operator)}</span>
+          ${value}
+        </span>`;
+      })
+      .join("");
+    return `<div class="cx-cond">
+      <span class="cx-cond-label">when</span>
+      <span class="cx-clauses">${clauses}</span>
+      <button class="cx-copy-query" type="button" data-policy-id="${esc(policy.sys_id)}" title="Copy encoded query" aria-label="Copy encoded query">⧉</button>
+    </div>`;
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand("copy");
+      textarea.remove();
+      return copied;
+    }
+  }
 
   function actionSummary(a) {
     const parts = [];
@@ -145,7 +247,7 @@
     return parts.join(" + ") || "sem acao";
   }
 
-  function renderPanel(html) {
+  function renderPanel(html, queriesByPolicyId = new Map()) {
     document.getElementById("catalog-xray-panel")?.remove();
     const panel = document.createElement("div");
     panel.id = "catalog-xray-panel";
@@ -155,6 +257,18 @@
     panel.querySelector(".cx-min")?.addEventListener("click", () =>
       panel.classList.toggle("cx-collapsed")
     );
+    panel.querySelectorAll(".cx-copy-query").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const query = queriesByPolicyId.get(button.dataset.policyId) || "";
+        const copied = query && (await copyText(query));
+        button.textContent = copied ? "✓" : "!";
+        button.title = copied ? "Copied" : "Could not copy";
+        setTimeout(() => {
+          button.textContent = "⧉";
+          button.title = "Copy encoded query";
+        }, 1400);
+      });
+    });
     return panel;
   }
 
@@ -180,7 +294,7 @@
   }
 
   function renderData(data) {
-    const { policies, affectedCount } = buildMap(data);
+    const { policies, affectedCount, varById } = buildMap(data);
     const activePolicies = policies.filter((p) => p.active === "true");
     const itemName = data.item?.name || data.item?.short_description || "Catalog Item";
 
@@ -201,7 +315,7 @@
                 <strong>${esc(p.short_description || "(sem descricao)")}</strong>
                 ${p.active === "true" ? "" : '<span class="cx-tag-off">inativa</span>'}
               </div>
-              <div class="cx-cond">quando: <code>${esc(p.catalog_conditions || "(sem condicao)")}</code></div>
+              ${conditionHtml(p, varById)}
               <ul class="cx-actions">${acts}</ul>
               <a class="cx-open" href="/catalog_ui_policy.do?sys_id=${p.sys_id}" target="_blank">abrir policy ↗</a>
             </div>`;
@@ -217,7 +331,7 @@
       </div>
       ${policyRows}
       <p class="cx-footer">Sessao 1: prova de conceito. Badges por campo vem na sessao 2.</p>
-    </div>`);
+    </div>`, new Map(policies.map((p) => [p.sys_id, p.catalog_conditions || ""])));
   }
 
   // ---------- 6. Partida ----------

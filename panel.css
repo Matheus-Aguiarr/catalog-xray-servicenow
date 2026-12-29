@@ -65,11 +65,44 @@
   background: #4b4365; color: #d8d3ee; font-size: 10px;
   padding: 2px 6px; border-radius: 999px; margin-left: 6px;
 }
-#catalog-xray-panel .cx-cond { color: #b9b2d6; margin: 6px 0; word-break: break-word; }
-#catalog-xray-panel .cx-cond code {
-  background: #17141f; border: 1px solid #332b4d; border-radius: 6px;
-  padding: 1px 5px; color: #d6bcfa; font-size: 12px;
+#catalog-xray-panel .cx-cond {
+  display: flex; align-items: flex-start; gap: 6px;
+  color: #b9b2d6; margin: 8px 0;
 }
+#catalog-xray-panel .cx-cond-label {
+  color: #8f86b8; font-size: 10px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; padding-top: 5px;
+}
+#catalog-xray-panel .cx-clauses {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px; flex: 1;
+}
+#catalog-xray-panel .cx-clause {
+  display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  background: #17141f; border: 1px solid #3a3352; border-radius: 8px;
+  padding: 4px 7px; line-height: 1.25;
+}
+#catalog-xray-panel .cx-cond-field {
+  color: #d6bcfa; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px; font-weight: 700;
+}
+#catalog-xray-panel .cx-cond-question { color: #8f86b8; font-size: 11px; }
+#catalog-xray-panel .cx-cond-operator { color: #f0abfc; font-size: 11px; font-weight: 700; }
+#catalog-xray-panel .cx-cond-value {
+  color: #ece9f5; background: #2a2145; border-radius: 5px;
+  padding: 1px 5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px; word-break: break-word;
+}
+#catalog-xray-panel .cx-joiner {
+  color: #8f86b8; font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
+}
+#catalog-xray-panel .cx-copy-query {
+  flex: 0 0 auto; width: 24px; height: 24px;
+  display: grid; place-items: center;
+  background: #221c38; color: #b9b2d6;
+  border: 1px solid #3a3352; border-radius: 7px;
+  cursor: pointer; font-size: 13px; line-height: 1;
+}
+#catalog-xray-panel .cx-copy-query:hover { color: #fff; border-color: #7c5cff; }
 #catalog-xray-panel .cx-actions { margin: 4px 0 6px; padding-left: 16px; }
 #catalog-xray-panel .cx-varname { color: #8f86b8; font-family: monospace; font-size: 11px; }
 #catalog-xray-panel .cx-open { color: #a78bfa; text-decoration: none; font-size: 12px; }

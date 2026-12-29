@@ -32,7 +32,7 @@
     "scripting",
     "storage"
   ],
-  "version": "0.4.1",
+  "version": "0.4.2",
   "action": {
     "default_title": "Abrir/fechar Catalog X-Ray",
     "default_icon": {

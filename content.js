@@ -243,10 +243,19 @@
 
     const variableById = new Map(variables.map((variable) => [variable.sys_id, variable]));
     for (const script of clientScripts) {
-      const variableId = refId(script.cat_variable) || "";
-      script.resolved_variable_id = variableById.has(variableId) ? variableId : "";
+      // cat_variable pode vir como "IO:<sys_id>"; variable_name tambem pode
+      // guardar esse formato em vez do nome tecnico, dependendo da criacao.
+      const catVariableId = String(refId(script.cat_variable) || "").replace(/^IO:/, "");
+      const variableNameId = String(script.variable_name || "").replace(/^IO:/, "");
+      const variableId = variableById.has(catVariableId)
+        ? catVariableId
+        : variableById.has(variableNameId)
+          ? variableNameId
+          : "";
+      script.resolved_variable_id = variableId;
       script.resolved_variable_name =
-        script.variable_name || variableById.get(variableId)?.name || "";
+        variableById.get(variableId)?.name ||
+        (variableById.has(variableNameId) ? "" : script.variable_name || "");
     }
 
     return { item, itemId, variables, policies, actions, clientScripts };

@@ -16,6 +16,7 @@
   let panelCollapsed = false;
   let settingsOpen = false;
   let panelPosition = null;
+  let panelViewController = null;
 
   function shortcutLabel(value) {
     const parts = [];
@@ -269,7 +270,7 @@
           impactByVariableId.get(variable.sys_id)?.policies.set(policy.sys_id, policy);
         }
       }
-      policy.actions.push({ ...a, variableLabel: label, variableName: variable?.name || a.variable_name });
+      policy.actions.push({ ...a, variableId: variable?.sys_id || "", variableLabel: label, variableName: variable?.name || a.variable_name });
     }
 
     for (const script of data.clientScripts) {
@@ -596,9 +597,11 @@
     panelCollapsed = false;
     panel.classList.remove("cx-hidden", "cx-collapsed");
     panel.querySelectorAll(".cx-highlight").forEach((item) => item.classList.remove("cx-highlight"));
+    const visibleCard = (selector) => [...panel.querySelectorAll(selector)]
+      .find((card) => !card.closest(".cx-view-hidden"));
     const targets = [
-      ...policyIds.map((id) => panel.querySelector(`[data-policy-card="${id}"]`)),
-      ...scriptIds.map((id) => panel.querySelector(`[data-script-card="${id}"]`)),
+      ...policyIds.map((id) => visibleCard(`[data-policy-card="${id}"]`)),
+      ...scriptIds.map((id) => visibleCard(`[data-script-card="${id}"]`)),
     ].filter(Boolean);
     targets.forEach((target) => target.classList.add("cx-highlight"));
     targets[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -620,6 +623,7 @@
       badge.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
+        panelViewController?.selectVariable(impact.variable.sys_id);
         focusPanelItems(
           kind === "policy" ? [...impact.policies.keys()] : [],
           kind === "script" ? impact.clientScripts.map((script) => script.sys_id) : []
@@ -684,51 +688,138 @@
     const activePolicies = policies.filter((p) => p.active === "true");
     const itemName = data.item?.name || data.item?.short_description || "Catalog Item";
 
+    const policyCard = (p) => {
+      const acts = p.actions.length
+        ? p.actions
+            .map(
+              (a) =>
+                `<li><strong>${esc(a.variableLabel)}</strong> <span class="cx-varname">${esc(a.variableName || "")}</span> → ${esc(actionSummary(a))}</li>`
+            )
+            .join("")
+        : '<li class="cx-muted">nenhuma ação em variável (pode ser só script)</li>';
+      return `<div class="cx-policy ${p.active === "true" ? "" : "cx-inactive"}" data-policy-card="${esc(p.sys_id)}">
+        <div class="cx-policy-head">
+          <span class="cx-badge">UI Policy</span>
+          <strong>${esc(p.short_description || "(sem descrição)")}</strong>
+          ${p.active === "true" ? "" : '<span class="cx-tag-off">inativa</span>'}
+        </div>
+        ${conditionHtml(p, varById)}
+        <ul class="cx-actions">${acts}</ul>
+        <a class="cx-open" href="/catalog_ui_policy.do?sys_id=${p.sys_id}" target="_blank">abrir policy ↗</a>
+      </div>`;
+    };
+
+    const scriptCard = (script) => `<div class="cx-script ${script.active === "true" ? "" : "cx-inactive"}" data-script-card="${esc(script.sys_id)}">
+      <span class="cx-badge cx-badge-script">Client Script</span>
+      <strong>${esc(script.name || "(sem nome)")}</strong>
+      ${script.active === "true" ? "" : '<span class="cx-tag-off">inativo</span>'}
+      <div class="cx-script-meta">${esc(script.type || "")}${script.variable_name ? ` · <code>${esc(script.variable_name)}</code>` : ""}</div>
+      <a class="cx-open" href="/catalog_script_client.do?sys_id=${script.sys_id}" target="_blank">abrir script ↗</a>
+    </div>`;
+
     const policyRows = policies.length
-      ? policies
-          .map((p) => {
-            const acts = p.actions.length
-              ? p.actions
-                  .map(
-                    (a) =>
-                      `<li><strong>${esc(a.variableLabel)}</strong> <span class="cx-varname">${esc(a.variableName || "")}</span> → ${esc(actionSummary(a))}</li>`
-                  )
-                  .join("")
-              : '<li class="cx-muted">nenhuma acao em variavel (pode ser so script)</li>';
-            return `<div class="cx-policy ${p.active === "true" ? "" : "cx-inactive"}" data-policy-card="${esc(p.sys_id)}">
-              <div class="cx-policy-head">
-                <span class="cx-badge">UI Policy</span>
-                <strong>${esc(p.short_description || "(sem descricao)")}</strong>
-                ${p.active === "true" ? "" : '<span class="cx-tag-off">inativa</span>'}
-              </div>
-              ${conditionHtml(p, varById)}
-              <ul class="cx-actions">${acts}</ul>
-              <a class="cx-open" href="/catalog_ui_policy.do?sys_id=${p.sys_id}" target="_blank">abrir policy ↗</a>
-            </div>`;
-          })
-          .join("")
+      ? policies.map(policyCard).join("")
       : '<p class="cx-muted">Nenhuma Catalog UI Policy neste item.</p>';
 
     const scriptRows = data.clientScripts.length
-      ? `<div class="cx-section-title">Client Scripts</div>` + data.clientScripts
-          .map((script) => `<div class="cx-script ${script.active === "true" ? "" : "cx-inactive"}" data-script-card="${esc(script.sys_id)}">
-            <span class="cx-badge cx-badge-script">Client Script</span>
-            <strong>${esc(script.name || "(sem nome)")}</strong>
-            <div class="cx-script-meta">${esc(script.type || "")}${script.variable_name ? ` · <code>${esc(script.variable_name)}</code>` : ""}</div>
-            <a class="cx-open" href="/catalog_script_client.do?sys_id=${script.sys_id}" target="_blank">abrir script ↗</a>
-          </div>`)
-          .join("")
-      : "";
+      ? data.clientScripts.map(scriptCard).join("")
+      : '<p class="cx-muted">Nenhum Client Script neste item.</p>';
 
-    renderPanel(`${header(itemName)}<div class="cx-body">
-      <div class="cx-stats">
-        <div><strong>${activePolicies.length}</strong><span>UI Policies ativas</span></div>
-        <div><strong>${affectedCount}</strong><span>variaveis afetadas</span></div>
-        <div><strong>${data.clientScripts.length}</strong><span>Client Scripts</span></div>
+    const variableRows = data.variables.length
+      ? data.variables.map((variable) => {
+          const impact = impactByVariableId.get(variable.sys_id);
+          const policyCount = impact?.policies.size || 0;
+          const scriptCount = impact?.clientScripts.length || 0;
+          return `<button class="cx-variable-row" type="button" data-variable-row="${esc(variable.sys_id)}">
+            <span class="cx-variable-main">
+              <strong>${esc(variable.question_text || variable.name)}</strong>
+              <code>${esc(variable.name)}</code>
+            </span>
+            <span class="cx-variable-counts">
+              ${policyCount ? `<span class="cx-count-policy">UI Policy ×${policyCount}</span>` : ""}
+              ${scriptCount ? `<span class="cx-count-script">Client Script ×${scriptCount}</span>` : ""}
+              ${!policyCount && !scriptCount ? '<span class="cx-count-none">sem lógica</span>' : ""}
+            </span>
+          </button>`;
+        }).join("")
+      : '<p class="cx-muted">Nenhuma variável neste item.</p>';
+
+    const variableDetails = data.variables.map((variable) => {
+      const variablePolicies = policies.filter((policy) =>
+        policy.actions.some((action) => action.variableId === variable.sys_id)
+      );
+      const variableScripts = data.clientScripts.filter(
+        (script) => script.variable_name === variable.name
+      );
+      return `<div class="cx-variable-detail cx-view-hidden" data-variable-detail="${esc(variable.sys_id)}">
+        <button class="cx-back" type="button">← Variáveis</button>
+        <div class="cx-variable-title">
+          <strong>${esc(variable.question_text || variable.name)}</strong>
+          <code>${esc(variable.name)}</code>
+        </div>
+        <div class="cx-section-title">UI Policies</div>
+        ${variablePolicies.length ? variablePolicies.map(policyCard).join("") : '<p class="cx-muted">Nenhuma UI Policy age nesta variável.</p>'}
+        <div class="cx-section-title">Client Scripts</div>
+        ${variableScripts.length ? variableScripts.map(scriptCard).join("") : '<p class="cx-muted">Nenhum Client Script ligado a esta variável.</p>'}
+      </div>`;
+    }).join("");
+
+    const panel = renderPanel(`${header(itemName)}<div class="cx-body">
+      <div class="cx-stats" role="tablist" aria-label="Visões do Catalog X-Ray">
+        <button type="button" data-panel-view="policies"><strong>${activePolicies.length}</strong><span>UI Policies ativas</span></button>
+        <button type="button" data-panel-view="variables"><strong>${affectedCount}</strong><span>variáveis afetadas</span></button>
+        <button type="button" data-panel-view="scripts"><strong>${data.clientScripts.length}</strong><span>Client Scripts</span></button>
       </div>
-      ${policyRows}
-      ${scriptRows}
+      <section data-view-section="policies">${policyRows}</section>
+      <section data-view-section="variables" class="cx-view-hidden">
+        <div class="cx-variable-list">${variableRows}</div>
+        ${variableDetails}
+      </section>
+      <section data-view-section="scripts" class="cx-view-hidden">${scriptRows}</section>
     </div>`, new Map(policies.map((p) => [p.sys_id, p.catalog_conditions || ""])));
+
+    const showView = (view) => {
+      panel.querySelectorAll("[data-panel-view]").forEach((button) => {
+        const selected = button.dataset.panelView === view;
+        button.classList.toggle("cx-stat-active", selected);
+        button.setAttribute("aria-selected", String(selected));
+      });
+      panel.querySelectorAll("[data-view-section]").forEach((section) => {
+        section.classList.toggle("cx-view-hidden", section.dataset.viewSection !== view);
+      });
+      panel.querySelector(".cx-body")?.scrollTo({ top: 0 });
+    };
+
+    const showVariableList = () => {
+      panel.querySelector(".cx-variable-list")?.classList.remove("cx-view-hidden");
+      panel.querySelectorAll("[data-variable-detail]").forEach((detail) =>
+        detail.classList.add("cx-view-hidden")
+      );
+    };
+
+    const selectVariable = (variableId) => {
+      showView("variables");
+      panel.querySelector(".cx-variable-list")?.classList.add("cx-view-hidden");
+      panel.querySelectorAll("[data-variable-detail]").forEach((detail) => {
+        detail.classList.toggle("cx-view-hidden", detail.dataset.variableDetail !== variableId);
+      });
+      panel.querySelector(".cx-body")?.scrollTo({ top: 0 });
+    };
+
+    panelViewController = { showView, selectVariable };
+    panel.querySelectorAll("[data-panel-view]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.dataset.panelView === "variables") showVariableList();
+        showView(button.dataset.panelView);
+      });
+    });
+    panel.querySelectorAll("[data-variable-row]").forEach((button) => {
+      button.addEventListener("click", () => selectVariable(button.dataset.variableRow));
+    });
+    panel.querySelectorAll(".cx-back").forEach((button) => {
+      button.addEventListener("click", showVariableList);
+    });
+    showView("policies");
     watchForVariableBadges(impactByVariableId);
   }
 

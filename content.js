@@ -238,8 +238,16 @@
     const clientScripts = await apiGet(
       "catalog_script_client",
       `cat_item=${itemId}^ORDERBYname`,
-      "sys_id,name,type,active,variable_name,applies_catalog"
+      "sys_id,name,type,active,variable_name,cat_variable,applies_to,variable_set"
     ).catch(() => []);
+
+    const variableById = new Map(variables.map((variable) => [variable.sys_id, variable]));
+    for (const script of clientScripts) {
+      const variableId = refId(script.cat_variable) || "";
+      script.resolved_variable_id = variableById.has(variableId) ? variableId : "";
+      script.resolved_variable_name =
+        script.variable_name || variableById.get(variableId)?.name || "";
+    }
 
     return { item, itemId, variables, policies, actions, clientScripts };
   }
@@ -274,8 +282,10 @@
     }
 
     for (const script of data.clientScripts) {
-      if (script.active !== "true" || !script.variable_name) continue;
-      const variable = varByName.get(script.variable_name);
+      if (String(script.active) !== "true") continue;
+      const variable =
+        varById.get(script.resolved_variable_id) ||
+        varByName.get(script.resolved_variable_name || script.variable_name);
       if (variable) impactByVariableId.get(variable.sys_id)?.clientScripts.push(script);
     }
 
@@ -713,7 +723,7 @@
       <span class="cx-badge cx-badge-script">Client Script</span>
       <strong>${esc(script.name || "(sem nome)")}</strong>
       ${script.active === "true" ? "" : '<span class="cx-tag-off">inativo</span>'}
-      <div class="cx-script-meta">${esc(script.type || "")}${script.variable_name ? ` · <code>${esc(script.variable_name)}</code>` : ""}</div>
+      <div class="cx-script-meta">${esc(script.type || "")}${script.resolved_variable_name ? ` · <code>${esc(script.resolved_variable_name)}</code>` : ""}</div>
       <a class="cx-open" href="/catalog_script_client.do?sys_id=${script.sys_id}" target="_blank">abrir script ↗</a>
     </div>`;
 
@@ -749,7 +759,9 @@
         policy.actions.some((action) => action.variableId === variable.sys_id)
       );
       const variableScripts = data.clientScripts.filter(
-        (script) => script.variable_name === variable.name
+        (script) =>
+          script.resolved_variable_id === variable.sys_id ||
+          script.resolved_variable_name === variable.name
       );
       return `<div class="cx-variable-detail cx-view-hidden" data-variable-detail="${esc(variable.sys_id)}">
         <button class="cx-back" type="button">← Variáveis</button>

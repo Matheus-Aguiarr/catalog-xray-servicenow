@@ -1,4 +1,4 @@
-// Catalog X-Ray - sessao 1
+// Catalog X-Ray
 // Detecta um Catalog Item (ou RITM) na pagina, busca as Catalog UI Policies
 // e Client Scripts dele na Table API usando a sessao logada, e mostra um
 // painel com a contagem e o resumo de cada policy.
@@ -110,8 +110,12 @@
   // ---------- 4. Montar o mapa variavel -> policies ----------
   function buildMap(data) {
     const varById = new Map(data.variables.map((v) => [v.sys_id, v]));
+    const varByName = new Map(data.variables.map((v) => [v.name, v]));
     const policyById = new Map(data.policies.map((p) => [p.sys_id, { ...p, actions: [] }]));
     const affected = new Set();
+    const impactByVariableId = new Map(
+      data.variables.map((v) => [v.sys_id, { variable: v, policies: new Map(), clientScripts: [] }])
+    );
 
     for (const a of data.actions) {
       const policy = policyById.get(refId(a.ui_policy));
@@ -123,10 +127,27 @@
       const label = variable
         ? variable.question_text || variable.name
         : a.variable_name || raw || "(variavel)";
-      if (variable) affected.add(variable.sys_id);
+      if (variable) {
+        affected.add(variable.sys_id);
+        if (policy.active === "true") {
+          impactByVariableId.get(variable.sys_id)?.policies.set(policy.sys_id, policy);
+        }
+      }
       policy.actions.push({ ...a, variableLabel: label, variableName: variable?.name || a.variable_name });
     }
-    return { policies: [...policyById.values()], affectedCount: affected.size, varById };
+
+    for (const script of data.clientScripts) {
+      if (script.active !== "true" || !script.variable_name) continue;
+      const variable = varByName.get(script.variable_name);
+      if (variable) impactByVariableId.get(variable.sys_id)?.clientScripts.push(script);
+    }
+
+    return {
+      policies: [...policyById.values()],
+      affectedCount: affected.size,
+      varById,
+      impactByVariableId,
+    };
   }
 
   // ---------- 5. Painel visual ----------
@@ -293,8 +314,133 @@
     </div>`);
   }
 
+  function cssEscape(value) {
+    return window.CSS?.escape ? CSS.escape(value) : String(value).replace(/["\\]/g, "\\$&");
+  }
+
+  function findVariableLabel(variable) {
+    const selectors = [
+      `label[for="ni.IO:${variable.sys_id}"]`,
+      `label[for="IO:${variable.sys_id}"]`,
+      `label[for="IO:${cssEscape(variable.name)}"]`,
+      `#label_${cssEscape(variable.name)}`,
+      `label[for="${cssEscape(variable.name)}"]`,
+      `[data-variable-name="${cssEscape(variable.name)}"] label`,
+    ];
+    for (const selector of selectors) {
+      const found = document.querySelector(selector);
+      if (found && !found.closest("#catalog-xray-panel")) return found;
+    }
+
+    const controlSelectors = [
+      `[id="ni.IO:${variable.sys_id}"]`,
+      `[id="IO:${variable.sys_id}"]`,
+      `[id^="sp_formfield_${variable.sys_id}"]`,
+      `[name="IO:${variable.sys_id}"]`,
+      `[name="${cssEscape(variable.name)}"]`,
+      `[data-variable-name="${cssEscape(variable.name)}"]`,
+    ];
+    for (const selector of controlSelectors) {
+      const control = document.querySelector(selector);
+      if (!control || control.closest("#catalog-xray-panel")) continue;
+      const container = control.closest(".form-group, .form-field, tr, .catalog-variable, [class*='field']");
+      const label = container?.querySelector("label");
+      if (label) return label;
+      if (control.id) {
+        const linked = document.querySelector(`label[for="${cssEscape(control.id)}"]`);
+        if (linked) return linked;
+      }
+    }
+
+    const question = (variable.question_text || "").trim().toLowerCase();
+    if (question) {
+      return [...document.querySelectorAll("label")].find((label) =>
+        !label.closest("#catalog-xray-panel") &&
+        label.textContent.replace(/\s+/g, " ").trim().toLowerCase().replace(/\*$/, "").trim() === question
+      ) || null;
+    }
+    return null;
+  }
+
+  function focusPanelItems(policyIds, scriptIds) {
+    const panel = document.getElementById("catalog-xray-panel");
+    if (!panel) return;
+    panel.classList.remove("cx-collapsed");
+    panel.querySelectorAll(".cx-highlight").forEach((item) => item.classList.remove("cx-highlight"));
+    const targets = [
+      ...policyIds.map((id) => panel.querySelector(`[data-policy-card="${id}"]`)),
+      ...scriptIds.map((id) => panel.querySelector(`[data-script-card="${id}"]`)),
+    ].filter(Boolean);
+    targets.forEach((target) => target.classList.add("cx-highlight"));
+    targets[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function injectVariableBadges(impactByVariableId) {
+    let missing = 0;
+    for (const impact of impactByVariableId.values()) {
+      const policyCount = impact.policies.size;
+      const scriptCount = impact.clientScripts.length;
+      if (!policyCount && !scriptCount) continue;
+      if (document.querySelector(`.cx-variable-badges[data-variable-id="${impact.variable.sys_id}"]`)) continue;
+
+      const label = findVariableLabel(impact.variable);
+      if (!label) {
+        missing += 1;
+        continue;
+      }
+
+      const wrap = document.createElement("span");
+      wrap.className = "cx-variable-badges";
+      wrap.dataset.variableId = impact.variable.sys_id;
+
+      const makeBadge = (kind, count, title) => {
+        if (!count) return;
+        const badge = document.createElement("button");
+        badge.type = "button";
+        badge.className = `cx-variable-badge cx-variable-badge-${kind}`;
+        badge.textContent = kind === "policy" ? `UI Policy ×${count}` : `Client Script ×${count}`;
+        badge.title = title;
+        badge.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          focusPanelItems(
+            kind === "policy" ? [...impact.policies.keys()] : [],
+            kind === "script" ? impact.clientScripts.map((script) => script.sys_id) : []
+          );
+        });
+        wrap.appendChild(badge);
+      };
+
+      makeBadge(
+        "policy",
+        policyCount,
+        [...impact.policies.values()].map((policy) => policy.short_description || "UI Policy").join("\n")
+      );
+      makeBadge(
+        "script",
+        scriptCount,
+        impact.clientScripts.map((script) => `${script.name} (${script.type})`).join("\n")
+      );
+      label.appendChild(wrap);
+    }
+    return missing;
+  }
+
+  function watchForVariableBadges(impactByVariableId) {
+    if (!injectVariableBadges(impactByVariableId)) return;
+    let timer = null;
+    const observer = new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!injectVariableBadges(impactByVariableId)) observer.disconnect();
+      }, 250);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => observer.disconnect(), 15000);
+  }
+
   function renderData(data) {
-    const { policies, affectedCount, varById } = buildMap(data);
+    const { policies, affectedCount, varById, impactByVariableId } = buildMap(data);
     const activePolicies = policies.filter((p) => p.active === "true");
     const itemName = data.item?.name || data.item?.short_description || "Catalog Item";
 
@@ -309,7 +455,7 @@
                   )
                   .join("")
               : '<li class="cx-muted">nenhuma acao em variavel (pode ser so script)</li>';
-            return `<div class="cx-policy ${p.active === "true" ? "" : "cx-inactive"}">
+            return `<div class="cx-policy ${p.active === "true" ? "" : "cx-inactive"}" data-policy-card="${esc(p.sys_id)}">
               <div class="cx-policy-head">
                 <span class="cx-badge">UI Policy</span>
                 <strong>${esc(p.short_description || "(sem descricao)")}</strong>
@@ -323,6 +469,17 @@
           .join("")
       : '<p class="cx-muted">Nenhuma Catalog UI Policy neste item.</p>';
 
+    const scriptRows = data.clientScripts.length
+      ? `<div class="cx-section-title">Client Scripts</div>` + data.clientScripts
+          .map((script) => `<div class="cx-script ${script.active === "true" ? "" : "cx-inactive"}" data-script-card="${esc(script.sys_id)}">
+            <span class="cx-badge cx-badge-script">Client Script</span>
+            <strong>${esc(script.name || "(sem nome)")}</strong>
+            <div class="cx-script-meta">${esc(script.type || "")}${script.variable_name ? ` · <code>${esc(script.variable_name)}</code>` : ""}</div>
+            <a class="cx-open" href="/catalog_script_client.do?sys_id=${script.sys_id}" target="_blank">abrir script ↗</a>
+          </div>`)
+          .join("")
+      : "";
+
     renderPanel(`${header(itemName)}<div class="cx-body">
       <div class="cx-stats">
         <div><strong>${activePolicies.length}</strong><span>UI Policies ativas</span></div>
@@ -330,8 +487,9 @@
         <div><strong>${data.clientScripts.length}</strong><span>Client Scripts</span></div>
       </div>
       ${policyRows}
-      <p class="cx-footer">Sessao 1: prova de conceito. Badges por campo vem na sessao 2.</p>
+      ${scriptRows}
     </div>`, new Map(policies.map((p) => [p.sys_id, p.catalog_conditions || ""])));
+    watchForVariableBadges(impactByVariableId);
   }
 
   // ---------- 6. Partida ----------

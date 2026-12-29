@@ -1,4 +1,4 @@
-/* Catalog X-Ray - painel (sessao 1) */
+/* Catalog X-Ray */
 #catalog-xray-panel {
   position: fixed;
   right: 16px;
@@ -108,4 +108,31 @@
 #catalog-xray-panel .cx-open { color: #a78bfa; text-decoration: none; font-size: 12px; }
 #catalog-xray-panel .cx-open:hover { text-decoration: underline; }
 #catalog-xray-panel .cx-muted { color: #b9b2d6; }
-#catalog-xray-panel .cx-footer { color: #8f86b8; font-size: 11px; margin: 8px 0 0; }
+#catalog-xray-panel .cx-section-title {
+  color: #b9b2d6; font-size: 11px; font-weight: 800;
+  letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 0 8px;
+}
+#catalog-xray-panel .cx-script {
+  background: #16202e; border: 1px solid #27435f; border-radius: 10px;
+  padding: 10px; margin-bottom: 8px;
+}
+#catalog-xray-panel .cx-badge-script { background: #2563eb; }
+#catalog-xray-panel .cx-script-meta { color: #9db8d2; margin: 5px 0; }
+#catalog-xray-panel .cx-script-meta code { color: #bfdbfe; }
+#catalog-xray-panel .cx-highlight {
+  outline: 2px solid #a78bfa; outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.18);
+}
+.cx-variable-badges {
+  display: inline-flex; flex-wrap: wrap; gap: 4px;
+  margin-left: 8px; vertical-align: middle;
+}
+.cx-variable-badge {
+  appearance: none; border: 1px solid transparent; border-radius: 999px;
+  padding: 2px 7px; font-size: 10px; font-weight: 800; line-height: 1.35;
+  cursor: pointer; white-space: nowrap;
+}
+.cx-variable-badge-policy { background: #ede9fe; color: #5b21b6; border-color: #c4b5fd; }
+.cx-variable-badge-policy:hover { background: #ddd6fe; }
+.cx-variable-badge-script { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+.cx-variable-badge-script:hover { background: #bfdbfe; }

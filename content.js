@@ -362,6 +362,25 @@
     return null;
   }
 
+  function findRelatedListQuestionCell(variable) {
+    const anchors = [...document.querySelectorAll('a[href*="item_option_new"]')];
+    const anchor = anchors.find((candidate) => {
+      const href = decodeURIComponent(candidate.getAttribute("href") || "");
+      return href.includes(variable.sys_id) && !candidate.closest("#catalog-xray-panel");
+    });
+    const row = anchor?.closest("tr") ||
+      document.querySelector(`tr[data-sys-id="${variable.sys_id}"], tr[sys_id="${variable.sys_id}"]`);
+    if (!row) return null;
+
+    const cells = [...row.querySelectorAll("td")];
+    const question = (variable.question_text || "").trim().toLowerCase();
+    const name = (variable.name || "").trim().toLowerCase();
+    return cells.find((cell) => {
+      const text = cell.textContent.replace(/\s+/g, " ").trim().toLowerCase();
+      return text === question || text === name;
+    }) || cells[2] || anchor?.closest("td") || null;
+  }
+
   function focusPanelItems(policyIds, scriptIds) {
     const panel = document.getElementById("catalog-xray-panel");
     if (!panel) return;
@@ -375,53 +394,64 @@
     targets[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
+  function createVariableBadges(impact, surface) {
+    const wrap = document.createElement("span");
+    wrap.className = "cx-variable-badges";
+    wrap.dataset.variableId = impact.variable.sys_id;
+    wrap.dataset.surface = surface;
+
+    const makeBadge = (kind, count, title) => {
+      if (!count) return;
+      const badge = document.createElement("button");
+      badge.type = "button";
+      badge.className = `cx-variable-badge cx-variable-badge-${kind}`;
+      badge.textContent = kind === "policy" ? `UI Policy ×${count}` : `Client Script ×${count}`;
+      badge.title = title;
+      badge.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        focusPanelItems(
+          kind === "policy" ? [...impact.policies.keys()] : [],
+          kind === "script" ? impact.clientScripts.map((script) => script.sys_id) : []
+        );
+      });
+      wrap.appendChild(badge);
+    };
+
+    makeBadge(
+      "policy",
+      impact.policies.size,
+      [...impact.policies.values()].map((policy) => policy.short_description || "UI Policy").join("\n")
+    );
+    makeBadge(
+      "script",
+      impact.clientScripts.length,
+      impact.clientScripts.map((script) => `${script.name} (${script.type})`).join("\n")
+    );
+    return wrap;
+  }
+
   function injectVariableBadges(impactByVariableId) {
     let missing = 0;
     for (const impact of impactByVariableId.values()) {
-      const policyCount = impact.policies.size;
-      const scriptCount = impact.clientScripts.length;
-      if (!policyCount && !scriptCount) continue;
-      if (document.querySelector(`.cx-variable-badges[data-variable-id="${impact.variable.sys_id}"]`)) continue;
+      if (!impact.policies.size && !impact.clientScripts.length) continue;
 
-      const label = findVariableLabel(impact.variable);
-      if (!label) {
+      const targets = [
+        { surface: "related-list", element: findRelatedListQuestionCell(impact.variable) },
+        { surface: "form", element: findVariableLabel(impact.variable) },
+      ].filter((target) => target.element);
+
+      if (!targets.length) {
         missing += 1;
         continue;
       }
 
-      const wrap = document.createElement("span");
-      wrap.className = "cx-variable-badges";
-      wrap.dataset.variableId = impact.variable.sys_id;
-
-      const makeBadge = (kind, count, title) => {
-        if (!count) return;
-        const badge = document.createElement("button");
-        badge.type = "button";
-        badge.className = `cx-variable-badge cx-variable-badge-${kind}`;
-        badge.textContent = kind === "policy" ? `UI Policy ×${count}` : `Client Script ×${count}`;
-        badge.title = title;
-        badge.addEventListener("click", (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          focusPanelItems(
-            kind === "policy" ? [...impact.policies.keys()] : [],
-            kind === "script" ? impact.clientScripts.map((script) => script.sys_id) : []
-          );
-        });
-        wrap.appendChild(badge);
-      };
-
-      makeBadge(
-        "policy",
-        policyCount,
-        [...impact.policies.values()].map((policy) => policy.short_description || "UI Policy").join("\n")
-      );
-      makeBadge(
-        "script",
-        scriptCount,
-        impact.clientScripts.map((script) => `${script.name} (${script.type})`).join("\n")
-      );
-      label.appendChild(wrap);
+      for (const target of targets) {
+        const existing = target.element.querySelector(
+          `.cx-variable-badges[data-variable-id="${impact.variable.sys_id}"][data-surface="${target.surface}"]`
+        );
+        if (!existing) target.element.appendChild(createVariableBadges(impact, target.surface));
+      }
     }
     return missing;
   }

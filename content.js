@@ -15,6 +15,7 @@
   let panelHidden = false;
   let panelCollapsed = false;
   let settingsOpen = false;
+  let panelPosition = null;
 
   function shortcutLabel(value) {
     const parts = [];
@@ -78,7 +79,73 @@
     if (message?.type === "TOGGLE_CATALOG_XRAY") togglePanel();
   });
 
+  function clampPanelPosition(panel, left, top) {
+    const rect = panel.getBoundingClientRect();
+    const margin = 8;
+    return {
+      left: Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - rect.width - margin)),
+      top: Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - rect.height - margin)),
+    };
+  }
+
+  function applyPanelPosition(panel) {
+    if (!panel || !panelPosition) return;
+    panelPosition = clampPanelPosition(panel, panelPosition.left, panelPosition.top);
+    panel.style.left = `${panelPosition.left}px`;
+    panel.style.top = `${panelPosition.top}px`;
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
+  }
+
+  async function loadPanelPosition() {
+    try {
+      const stored = await chrome.storage.local.get("catalogXrayPanelPosition");
+      const position = stored.catalogXrayPanelPosition;
+      if (Number.isFinite(position?.left) && Number.isFinite(position?.top)) panelPosition = position;
+    } catch (e) { /* posicao padrao */ }
+    applyPanelPosition(document.getElementById("catalog-xray-panel"));
+  }
+
+  async function savePanelPosition() {
+    try { await chrome.storage.local.set({ catalogXrayPanelPosition: panelPosition }); } catch (e) {}
+  }
+
+  function enablePanelDrag(panel) {
+    const headerElement = panel.querySelector(".cx-header");
+    if (!headerElement) return;
+    headerElement.title = "Arraste para mover";
+    headerElement.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || event.target.closest("button")) return;
+      const rect = panel.getBoundingClientRect();
+      const offsetX = event.clientX - rect.left;
+      const offsetY = event.clientY - rect.top;
+      panel.classList.add("cx-dragging");
+      headerElement.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+
+      const move = (moveEvent) => {
+        panelPosition = clampPanelPosition(panel, moveEvent.clientX - offsetX, moveEvent.clientY - offsetY);
+        applyPanelPosition(panel);
+      };
+      const finish = () => {
+        panel.classList.remove("cx-dragging");
+        headerElement.removeEventListener("pointermove", move);
+        headerElement.removeEventListener("pointerup", finish);
+        headerElement.removeEventListener("pointercancel", finish);
+        savePanelPosition();
+      };
+      headerElement.addEventListener("pointermove", move);
+      headerElement.addEventListener("pointerup", finish);
+      headerElement.addEventListener("pointercancel", finish);
+    });
+  }
+
+  window.addEventListener("resize", () => {
+    applyPanelPosition(document.getElementById("catalog-xray-panel"));
+  });
+
   loadShortcut();
+  loadPanelPosition();
 
   // ---------- 1. Descobrir em que pagina estamos ----------
   function detectContext() {
@@ -345,6 +412,8 @@
     panel.classList.toggle("cx-collapsed", panelCollapsed);
     panel.innerHTML = html;
     document.body.appendChild(panel);
+    applyPanelPosition(panel);
+    enablePanelDrag(panel);
     panel.querySelector(".cx-close")?.addEventListener("click", () => {
       panelHidden = true;
       panel.classList.add("cx-hidden");
@@ -394,6 +463,14 @@
     panel.querySelector(".cx-shortcut-reset")?.addEventListener("click", async () => {
       await saveShortcut({ ...DEFAULT_SHORTCUT });
     });
+    panel.querySelector(".cx-position-reset")?.addEventListener("click", async () => {
+      panelPosition = null;
+      panel.style.left = "";
+      panel.style.top = "";
+      panel.style.right = "";
+      panel.style.bottom = "";
+      try { await chrome.storage.local.remove("catalogXrayPanelPosition"); } catch (e) {}
+    });
     updateShortcutLabels();
     panel.querySelectorAll(".cx-copy-query").forEach((button) => {
       button.addEventListener("click", async () => {
@@ -427,9 +504,10 @@
       </div>
       <div class="cx-settings-actions">
         <button class="cx-shortcut-capture" type="button">Alterar</button>
-        <button class="cx-shortcut-reset" type="button">Restaurar</button>
+        <button class="cx-shortcut-reset" type="button">Restaurar atalho</button>
+        <button class="cx-position-reset" type="button">Restaurar posição</button>
       </div>
-      <p class="cx-muted">Você também pode clicar no ícone da extensão ou usar Alt + Shift + X.</p>
+      <p class="cx-muted">Arraste pela barra superior para mover. Você também pode clicar no ícone da extensão ou usar Alt + Shift + X.</p>
     </div>`;
   }
 

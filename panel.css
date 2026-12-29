@@ -163,3 +163,8 @@
 #catalog-xray-panel .cx-settings-actions button:hover { border-color: #7c5cff; }
 #catalog-xray-panel .cx-settings-actions .cx-capturing { border-color: #a78bfa; color: #d6bcfa; }
 #catalog-xray-panel .cx-settings p { margin: 10px 0 0; font-size: 12px; }
+#catalog-xray-panel .cx-header { cursor: grab; user-select: none; touch-action: none; }
+#catalog-xray-panel .cx-header button { cursor: pointer; }
+#catalog-xray-panel.cx-dragging { opacity: 0.96; }
+#catalog-xray-panel.cx-dragging .cx-header { cursor: grabbing; }
+#catalog-xray-panel .cx-settings-actions { flex-wrap: wrap; }

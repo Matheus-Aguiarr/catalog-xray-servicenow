@@ -87,7 +87,7 @@
     const policies = await apiGet(
       "catalog_ui_policy",
       `catalog_item=${itemId}^ORDERBYorder`,
-      "sys_id,short_description,active,order,on_load,reverse_if_false,conditions"
+      "sys_id,short_description,active,order,on_load,reverse_if_false,catalog_conditions"
     );
     let actions = [];
     if (policies.length) {
@@ -201,7 +201,7 @@
                 <strong>${esc(p.short_description || "(sem descricao)")}</strong>
                 ${p.active === "true" ? "" : '<span class="cx-tag-off">inativa</span>'}
               </div>
-              <div class="cx-cond">quando: <code>${esc(p.conditions || "(sem condicao)")}</code></div>
+              <div class="cx-cond">quando: <code>${esc(p.catalog_conditions || "(sem condicao)")}</code></div>
               <ul class="cx-actions">${acts}</ul>
               <a class="cx-open" href="/catalog_ui_policy.do?sys_id=${p.sys_id}" target="_blank">abrir policy ↗</a>
             </div>`;

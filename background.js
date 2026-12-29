@@ -13,3 +13,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     .catch(() => sendResponse({ token: null }));
   return true; // resposta assincrona
 });
+
+async function toggleCatalogXray(tab) {
+  if (!tab?.id) return;
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: "TOGGLE_CATALOG_XRAY" });
+  } catch (e) {
+    // A pagina atual nao tem um Catalog Item/RITM detectado.
+  }
+}
+
+chrome.action.onClicked.addListener(toggleCatalogXray);
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== "toggle-catalog-xray") return;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  toggleCatalogXray(tab);
+});

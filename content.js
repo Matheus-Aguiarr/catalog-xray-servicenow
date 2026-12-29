@@ -10,6 +10,75 @@
   window.__catalogXrayLoaded = true;
 
   const SYS_ID = /^[0-9a-f]{32}$/i;
+  const DEFAULT_SHORTCUT = { altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, key: "x", label: "Alt + X" };
+  let shortcut = { ...DEFAULT_SHORTCUT };
+  let panelHidden = false;
+  let panelCollapsed = false;
+  let settingsOpen = false;
+
+  function shortcutLabel(value) {
+    const parts = [];
+    if (value.ctrlKey) parts.push("Ctrl");
+    if (value.altKey) parts.push("Alt");
+    if (value.shiftKey) parts.push("Shift");
+    if (value.metaKey) parts.push("Meta");
+    parts.push(value.key.length === 1 ? value.key.toUpperCase() : value.key);
+    return parts.join(" + ");
+  }
+
+  function updateShortcutLabels() {
+    document.querySelectorAll(".cx-shortcut-value").forEach((element) => {
+      element.textContent = shortcut.label || shortcutLabel(shortcut);
+    });
+  }
+
+  async function loadShortcut() {
+    try {
+      const stored = await chrome.storage.local.get("catalogXrayShortcut");
+      if (stored.catalogXrayShortcut?.key) shortcut = stored.catalogXrayShortcut;
+    } catch (e) { /* usa o padrao */ }
+    updateShortcutLabels();
+  }
+
+  async function saveShortcut(value) {
+    shortcut = { ...value, label: shortcutLabel(value) };
+    try { await chrome.storage.local.set({ catalogXrayShortcut: shortcut }); } catch (e) {}
+    updateShortcutLabels();
+  }
+
+  function togglePanel() {
+    const panel = document.getElementById("catalog-xray-panel");
+    if (!panel) return false;
+    panelHidden = !panelHidden;
+    panel.classList.toggle("cx-hidden", panelHidden);
+    if (!panelHidden) {
+      panelCollapsed = false;
+      panel.classList.remove("cx-collapsed");
+    }
+    return true;
+  }
+
+  document.addEventListener("keydown", (event) => {
+    const key = event.key.toLowerCase();
+    if (
+      key === shortcut.key &&
+      event.altKey === shortcut.altKey &&
+      event.ctrlKey === shortcut.ctrlKey &&
+      event.metaKey === shortcut.metaKey &&
+      event.shiftKey === shortcut.shiftKey &&
+      document.getElementById("catalog-xray-panel")
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      togglePanel();
+    }
+  }, true);
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === "TOGGLE_CATALOG_XRAY") togglePanel();
+  });
+
+  loadShortcut();
 
   // ---------- 1. Descobrir em que pagina estamos ----------
   function detectContext() {
@@ -272,12 +341,60 @@
     document.getElementById("catalog-xray-panel")?.remove();
     const panel = document.createElement("div");
     panel.id = "catalog-xray-panel";
+    panel.classList.toggle("cx-hidden", panelHidden);
+    panel.classList.toggle("cx-collapsed", panelCollapsed);
     panel.innerHTML = html;
     document.body.appendChild(panel);
-    panel.querySelector(".cx-close")?.addEventListener("click", () => panel.remove());
-    panel.querySelector(".cx-min")?.addEventListener("click", () =>
-      panel.classList.toggle("cx-collapsed")
-    );
+    panel.querySelector(".cx-close")?.addEventListener("click", () => {
+      panelHidden = true;
+      panel.classList.add("cx-hidden");
+    });
+    panel.querySelector(".cx-min")?.addEventListener("click", () => {
+      panelCollapsed = true;
+      panel.classList.add("cx-collapsed");
+    });
+    panel.querySelector(".cx-expand")?.addEventListener("click", () => {
+      panelCollapsed = false;
+      panel.classList.remove("cx-collapsed");
+    });
+    const settings = panel.querySelector(".cx-settings");
+    settings?.classList.toggle("cx-settings-open", settingsOpen);
+    panel.querySelector(".cx-settings-button")?.addEventListener("click", () => {
+      panelCollapsed = false;
+      panel.classList.remove("cx-collapsed");
+      settingsOpen = !settingsOpen;
+      settings?.classList.toggle("cx-settings-open", settingsOpen);
+    });
+    const captureButton = panel.querySelector(".cx-shortcut-capture");
+    captureButton?.addEventListener("click", () => {
+      captureButton.textContent = "Pressione a combinação...";
+      captureButton.classList.add("cx-capturing");
+      const capture = async (event) => {
+        if (["Alt", "Control", "Meta", "Shift"].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        document.removeEventListener("keydown", capture, true);
+        if (!event.altKey && !event.ctrlKey && !event.metaKey) {
+          captureButton.textContent = "Use Ctrl, Alt ou Meta + tecla";
+          captureButton.classList.remove("cx-capturing");
+          return;
+        }
+        await saveShortcut({
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          key: event.key.toLowerCase(),
+        });
+        captureButton.textContent = "Alterar";
+        captureButton.classList.remove("cx-capturing");
+      };
+      document.addEventListener("keydown", capture, true);
+    });
+    panel.querySelector(".cx-shortcut-reset")?.addEventListener("click", async () => {
+      await saveShortcut({ ...DEFAULT_SHORTCUT });
+    });
+    updateShortcutLabels();
     panel.querySelectorAll(".cx-copy-query").forEach((button) => {
       button.addEventListener("click", async () => {
         const query = queriesByPolicyId.get(button.dataset.policyId) || "";
@@ -298,8 +415,21 @@
       <span class="cx-logo">X</span>
       <span class="cx-title">Catalog X-Ray</span>
       <span class="cx-subtitle">${esc(title)}</span>
-      <button class="cx-min" title="Minimizar">–</button>
-      <button class="cx-close" title="Fechar">×</button>
+      <button class="cx-settings-button" title="Configurações" aria-label="Configurações">⚙</button>
+      <button class="cx-min" title="Minimizar" aria-label="Minimizar">–</button>
+      <button class="cx-expand" title="Expandir" aria-label="Expandir">▢</button>
+      <button class="cx-close" title="Fechar" aria-label="Fechar">×</button>
+    </div>
+    <div class="cx-settings">
+      <div>
+        <strong>Abrir/fechar Catalog X-Ray</strong>
+        <div class="cx-muted">Atalho atual: <kbd class="cx-shortcut-value">Alt + X</kbd></div>
+      </div>
+      <div class="cx-settings-actions">
+        <button class="cx-shortcut-capture" type="button">Alterar</button>
+        <button class="cx-shortcut-reset" type="button">Restaurar</button>
+      </div>
+      <p class="cx-muted">Você também pode clicar no ícone da extensão ou usar Alt + Shift + X.</p>
     </div>`;
   }
 
@@ -384,7 +514,9 @@
   function focusPanelItems(policyIds, scriptIds) {
     const panel = document.getElementById("catalog-xray-panel");
     if (!panel) return;
-    panel.classList.remove("cx-collapsed");
+    panelHidden = false;
+    panelCollapsed = false;
+    panel.classList.remove("cx-hidden", "cx-collapsed");
     panel.querySelectorAll(".cx-highlight").forEach((item) => item.classList.remove("cx-highlight"));
     const targets = [
       ...policyIds.map((id) => panel.querySelector(`[data-policy-card="${id}"]`)),

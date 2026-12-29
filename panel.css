@@ -136,3 +136,30 @@
 .cx-variable-badge-policy:hover { background: #ddd6fe; }
 .cx-variable-badge-script { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
 .cx-variable-badge-script:hover { background: #bfdbfe; }
+#catalog-xray-panel.cx-hidden { display: none; }
+#catalog-xray-panel .cx-settings-button,
+#catalog-xray-panel .cx-expand {
+  background: none; border: none; color: #b9b2d6;
+  font-size: 15px; cursor: pointer; padding: 0 2px; line-height: 1;
+}
+#catalog-xray-panel .cx-expand { display: none; }
+#catalog-xray-panel.cx-collapsed .cx-min { display: none; }
+#catalog-xray-panel.cx-collapsed .cx-expand { display: inline-block; }
+#catalog-xray-panel .cx-settings {
+  display: none; padding: 12px; background: #1d1830;
+  border-bottom: 1px solid #3a3352;
+}
+#catalog-xray-panel.cx-collapsed .cx-settings { display: none; }
+#catalog-xray-panel .cx-settings.cx-settings-open { display: block; }
+#catalog-xray-panel .cx-settings kbd {
+  background: #17141f; border: 1px solid #4b4365; border-bottom-width: 2px;
+  border-radius: 5px; color: #ece9f5; padding: 1px 6px; font-family: inherit;
+}
+#catalog-xray-panel .cx-settings-actions { display: flex; gap: 8px; margin-top: 10px; }
+#catalog-xray-panel .cx-settings-actions button {
+  background: #2a2145; color: #ece9f5; border: 1px solid #4b4365;
+  border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit;
+}
+#catalog-xray-panel .cx-settings-actions button:hover { border-color: #7c5cff; }
+#catalog-xray-panel .cx-settings-actions .cx-capturing { border-color: #a78bfa; color: #d6bcfa; }
+#catalog-xray-panel .cx-settings p { margin: 10px 0 0; font-size: 12px; }

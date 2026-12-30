@@ -4,6 +4,9 @@
 // painel com a contagem e o resumo de cada policy.
 // Nenhum dado sai da instancia: e o navegador falando com o proprio ServiceNow.
 
+import { buildCatalogMap, refId, resolveClientScripts } from "./catalog-data.js";
+import { parseCondition } from "./condition-parser.js";
+
 (function () {
   "use strict";
   if (window.__catalogXrayLoaded) return;
@@ -204,8 +207,6 @@
     return json.result || [];
   }
 
-  const refId = (v) => (v && typeof v === "object" ? v.value : v);
-
   // ---------- 3. Buscar os dados do item ----------
   async function loadData(ctx) {
     let itemId = ctx.sysId;
@@ -241,130 +242,14 @@
       "sys_id,name,type,active,variable_name,cat_variable,applies_to,variable_set"
     ).catch(() => []);
 
-    const variableById = new Map(variables.map((variable) => [variable.sys_id, variable]));
-    for (const script of clientScripts) {
-      // cat_variable pode vir como "IO:<sys_id>"; variable_name tambem pode
-      // guardar esse formato em vez do nome tecnico, dependendo da criacao.
-      const catVariableId = String(refId(script.cat_variable) || "").replace(/^IO:/, "");
-      const variableNameId = String(script.variable_name || "").replace(/^IO:/, "");
-      const variableId = variableById.has(catVariableId)
-        ? catVariableId
-        : variableById.has(variableNameId)
-          ? variableNameId
-          : "";
-      script.resolved_variable_id = variableId;
-      script.resolved_variable_name =
-        variableById.get(variableId)?.name ||
-        (variableById.has(variableNameId) ? "" : script.variable_name || "");
-    }
+    resolveClientScripts(clientScripts, variables);
 
     return { item, itemId, variables, policies, actions, clientScripts };
-  }
-
-  // ---------- 4. Montar o mapa variavel -> policies ----------
-  function buildMap(data) {
-    const varById = new Map(data.variables.map((v) => [v.sys_id, v]));
-    const varByName = new Map(data.variables.map((v) => [v.name, v]));
-    const policyById = new Map(data.policies.map((p) => [p.sys_id, { ...p, actions: [] }]));
-    const affected = new Set();
-    const impactByVariableId = new Map(
-      data.variables.map((v) => [v.sys_id, { variable: v, policies: new Map(), clientScripts: [] }])
-    );
-
-    for (const a of data.actions) {
-      const policy = policyById.get(refId(a.ui_policy));
-      if (!policy) continue;
-      // catalog_variable vem como "IO:<sys_id da variavel>"
-      const raw = refId(a.catalog_variable) || "";
-      const varId = raw.replace(/^IO:/, "");
-      const variable = varById.get(varId);
-      const label = variable
-        ? variable.question_text || variable.name
-        : a.variable_name || raw || "(variavel)";
-      if (variable) {
-        affected.add(variable.sys_id);
-        if (policy.active === "true") {
-          impactByVariableId.get(variable.sys_id)?.policies.set(policy.sys_id, policy);
-        }
-      }
-      policy.actions.push({ ...a, variableId: variable?.sys_id || "", variableLabel: label, variableName: variable?.name || a.variable_name });
-    }
-
-    for (const script of data.clientScripts) {
-      if (String(script.active) !== "true") continue;
-      const variable =
-        varById.get(script.resolved_variable_id) ||
-        varByName.get(script.resolved_variable_name || script.variable_name);
-      if (variable) impactByVariableId.get(variable.sys_id)?.clientScripts.push(script);
-    }
-
-    return {
-      policies: [...policyById.values()],
-      affectedCount: affected.size,
-      varById,
-      impactByVariableId,
-    };
   }
 
   // ---------- 5. Painel visual ----------
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-  const OPERATORS = [
-    ["ISNOTEMPTY", "is not empty"],
-    ["ISEMPTY", "is empty"],
-    ["STARTSWITH", "starts with"],
-    ["ENDSWITH", "ends with"],
-    ["NOTLIKE", "does not contain"],
-    ["LIKE", "contains"],
-    ["NOTIN", "is not one of"],
-    ["IN", "is one of"],
-    ["BETWEEN", "between"],
-    ["!=", "!="],
-    [">=", ">="],
-    ["<=", "<="],
-    ["=", "="],
-    [">", ">"],
-    ["<", "<"],
-  ];
-
-  function parseCondition(raw, varById) {
-    if (!raw) return [];
-    return raw
-      .split("^")
-      .filter((part) => part && part !== "EQ" && !part.startsWith("ORDERBY"))
-      .map((part) => {
-        let joiner = "AND";
-        let clause = part;
-        if (clause.startsWith("OR")) {
-          joiner = "OR";
-          clause = clause.slice(2);
-        } else if (clause.startsWith("NQ")) {
-          joiner = "OR";
-          clause = clause.slice(2);
-        }
-
-        const ioMatch = clause.match(/^IO:([0-9a-f]{32})(.*)$/i);
-        const variable = ioMatch ? varById.get(ioMatch[1]) : null;
-        const rest = ioMatch ? ioMatch[2] : clause;
-        const operator = OPERATORS.find(([token]) => rest.startsWith(token));
-
-        if (!operator) {
-          return { joiner, field: variable?.name || clause, operator: "", value: "" };
-        }
-        const [token, label] = operator;
-        let value = rest.slice(token.length);
-        if (token === "BETWEEN") value = value.replace("@", " and ");
-        if (token === "IN" || token === "NOTIN") value = value.split(",").join(", ");
-        return {
-          joiner,
-          field: variable?.name || (ioMatch ? `IO:${ioMatch[1].slice(0, 8)}...` : clause.slice(0, clause.length - rest.length)),
-          label: variable?.question_text || "",
-          operator: label,
-          value,
-        };
-      });
-  }
 
   function conditionHtml(policy, varById) {
     const raw = policy.catalog_conditions || "";
@@ -703,7 +588,7 @@
   }
 
   function renderData(data) {
-    const { policies, affectedCount, varById, impactByVariableId } = buildMap(data);
+    const { policies, affectedCount, varById, impactByVariableId } = buildCatalogMap(data);
     const activePolicies = policies.filter((p) => p.active === "true");
     const itemName = data.item?.name || data.item?.short_description || "Catalog Item";
 

@@ -27,7 +27,9 @@ Catalog X-Ray puts that map where the work happens: beside the variable itself.
 - Floating panel that can be dragged anywhere on screen.
 - Minimize, expand, and close controls.
 - Configurable keyboard shortcut to open/close the panel. The default is **Alt + X**.
-- The extension icon and **Alt + Shift + X** also toggle the panel.
+- The extension popup can toggle the panel and enable Catalog X-Ray on a custom ServiceNow domain.
+- **Alt + Shift + X** also toggles the panel.
+- Custom/vanity ServiceNow domains can be enabled one origin at a time from the extension popup.
 - Panel position and shortcut preference are saved locally in Chrome.
 
 ## Install locally
@@ -38,18 +40,30 @@ Catalog X-Ray is not on the Chrome Web Store yet. To test the current version:
 
    ```bash
    git clone https://github.com/Matheus-Aguiarr/catalog-xray-servicenow.git
+   cd catalog-xray-servicenow
    ```
 
-2. Open `chrome://extensions` in Chrome.
-3. Enable **Developer mode**.
-4. Click **Load unpacked**.
-5. Select the cloned repository folder, the one containing `manifest.json`.
-6. Open a Catalog Item in a ServiceNow instance.
-7. Look at the **Variables** related list or use the Catalog X-Ray panel in the corner of the screen.
+2. Install dependencies and build the extension:
 
-To update after pulling a new version, click the reload button for Catalog X-Ray in `chrome://extensions` and refresh the ServiceNow page.
+   ```bash
+   npm ci
+   npm run build
+   ```
+
+3. Open `chrome://extensions` in Chrome.
+4. Enable **Developer mode**.
+5. Click **Load unpacked**.
+6. Select the generated `dist/` folder.
+7. Open a Catalog Item in a ServiceNow instance.
+8. Look at the **Variables** related list or use the Catalog X-Ray panel in the corner of the screen.
+
+To update after pulling a new version, run `npm run build` again, click the reload button for Catalog X-Ray in `chrome://extensions`, and refresh the ServiceNow page.
 
 Use a personal developer instance while testing new versions.
+
+### Custom ServiceNow domains
+
+Instances on `*.service-now.com` work automatically. If your instance uses a custom domain, open it, click the Catalog X-Ray icon, and choose **Ativar nesta instância**. Chrome asks for access only to that exact HTTPS origin; Catalog X-Ray does not request access to every website. You can disable that domain later from the same popup.
 
 ## How to use
 
@@ -77,7 +91,9 @@ Drag the panel by its top bar. Use the gear button to change the open/close shor
 
 No catalog data leaves the ServiceNow instance.
 
-- The extension runs only on `https://*.service-now.com/*` pages.
+- `https://*.service-now.com/*` is enabled automatically.
+- A custom ServiceNow domain runs only after you approve that exact HTTPS origin in the extension popup.
+- The extension does not request `<all_urls>`.
 - It uses your existing logged-in ServiceNow session.
 - It queries that same instance through the Table API.
 - There is no external server, account, analytics, or tracking.
@@ -97,8 +113,18 @@ The content script detects a Catalog Item or RITM from the page URL, reads the i
 
 The extension then builds a variable-by-variable impact map and injects the badges into the related list and catalog form.
 
+## Development
+
+The source is split by responsibility under `src/`: page context detection, ServiceNow API access, catalog data mapping, condition parsing, panel/settings, badges, popup, and custom-domain registration. Styles live under `styles/`, and the Chrome-loadable extension is generated in `dist/`.
+
+```bash
+npm run build
+npm test
+npm run check
+```
+
 ## Status
 
-Current version: **0.4.2**
+Current version: **0.5.0**
 
 Catalog X-Ray is an independent personal project and is not affiliated with ServiceNow.

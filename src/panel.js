@@ -1,0 +1,319 @@
+import { escapeHtml } from "./panel-views.js";
+import { DEFAULT_SHORTCUT, matchesShortcut, shortcutLabel } from "./settings.js";
+
+export function createPanelController({
+  documentImpl = globalThis.document,
+  windowImpl = globalThis.window,
+  runtime = globalThis.chrome?.runtime,
+  settingsStore,
+}) {
+  const state = {
+    shortcut: { ...DEFAULT_SHORTCUT },
+    hidden: false,
+    collapsed: false,
+    settingsOpen: false,
+    position: null,
+    viewController: null,
+  };
+
+  const getPanel = () => documentImpl.getElementById("catalog-xray-panel");
+
+  function updateShortcutLabels() {
+    documentImpl.querySelectorAll(".cx-shortcut-value").forEach((element) => {
+      element.textContent = state.shortcut.label || shortcutLabel(state.shortcut);
+    });
+  }
+
+  function toggle() {
+    const panel = getPanel();
+    if (!panel) return false;
+    state.hidden = !state.hidden;
+    panel.classList.toggle("cx-hidden", state.hidden);
+    if (!state.hidden) {
+      state.collapsed = false;
+      panel.classList.remove("cx-collapsed");
+    }
+    return true;
+  }
+
+  function clampPosition(panel, left, top) {
+    const rect = panel.getBoundingClientRect();
+    const margin = 8;
+    return {
+      left: Math.min(
+        Math.max(margin, left),
+        Math.max(margin, windowImpl.innerWidth - rect.width - margin),
+      ),
+      top: Math.min(
+        Math.max(margin, top),
+        Math.max(margin, windowImpl.innerHeight - rect.height - margin),
+      ),
+    };
+  }
+
+  function applyPosition(panel = getPanel()) {
+    if (!panel || !state.position) return;
+    state.position = clampPosition(panel, state.position.left, state.position.top);
+    panel.style.left = `${state.position.left}px`;
+    panel.style.top = `${state.position.top}px`;
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
+  }
+
+  function enableDrag(panel) {
+    const headerElement = panel.querySelector(".cx-header");
+    if (!headerElement) return;
+    headerElement.title = "Arraste para mover";
+
+    headerElement.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || event.target.closest("button")) return;
+      const rect = panel.getBoundingClientRect();
+      const offsetX = event.clientX - rect.left;
+      const offsetY = event.clientY - rect.top;
+      panel.classList.add("cx-dragging");
+      headerElement.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+
+      const move = (moveEvent) => {
+        state.position = clampPosition(
+          panel,
+          moveEvent.clientX - offsetX,
+          moveEvent.clientY - offsetY,
+        );
+        applyPosition(panel);
+      };
+      const finish = () => {
+        panel.classList.remove("cx-dragging");
+        headerElement.removeEventListener("pointermove", move);
+        headerElement.removeEventListener("pointerup", finish);
+        headerElement.removeEventListener("pointercancel", finish);
+        settingsStore.savePanelPosition(state.position);
+      };
+
+      headerElement.addEventListener("pointermove", move);
+      headerElement.addEventListener("pointerup", finish);
+      headerElement.addEventListener("pointercancel", finish);
+    });
+  }
+
+  async function copyText(text) {
+    try {
+      await windowImpl.navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const textarea = documentImpl.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      documentImpl.body.appendChild(textarea);
+      textarea.select();
+      const copied = documentImpl.execCommand("copy");
+      textarea.remove();
+      return copied;
+    }
+  }
+
+  function header(title) {
+    return `<div class="cx-header">
+      <span class="cx-logo">X</span>
+      <span class="cx-title">Catalog X-Ray</span>
+      <span class="cx-subtitle">${escapeHtml(title)}</span>
+      <button class="cx-settings-button" title="Configurações" aria-label="Configurações">⚙</button>
+      <button class="cx-min" title="Minimizar" aria-label="Minimizar">–</button>
+      <button class="cx-expand" title="Expandir" aria-label="Expandir">▢</button>
+      <button class="cx-close" title="Fechar" aria-label="Fechar">×</button>
+    </div>
+    <div class="cx-settings">
+      <div>
+        <strong>Abrir/fechar Catalog X-Ray</strong>
+        <div class="cx-muted">Atalho atual: <kbd class="cx-shortcut-value">Alt + X</kbd></div>
+      </div>
+      <div class="cx-settings-actions">
+        <button class="cx-shortcut-capture" type="button">Alterar</button>
+        <button class="cx-shortcut-reset" type="button">Restaurar atalho</button>
+        <button class="cx-position-reset" type="button">Restaurar posição</button>
+      </div>
+      <p class="cx-muted">Arraste pela barra superior para mover. Você também pode clicar no ícone da extensão ou usar Alt + Shift + X.</p>
+    </div>`;
+  }
+
+  function render(title, bodyHtml, queriesByPolicyId = new Map()) {
+    getPanel()?.remove();
+    const panel = documentImpl.createElement("div");
+    panel.id = "catalog-xray-panel";
+    panel.classList.toggle("cx-hidden", state.hidden);
+    panel.classList.toggle("cx-collapsed", state.collapsed);
+    panel.innerHTML = `${header(title)}${bodyHtml}`;
+    documentImpl.body.appendChild(panel);
+    applyPosition(panel);
+    enableDrag(panel);
+
+    panel.querySelector(".cx-close")?.addEventListener("click", () => {
+      state.hidden = true;
+      panel.classList.add("cx-hidden");
+    });
+    panel.querySelector(".cx-min")?.addEventListener("click", () => {
+      state.collapsed = true;
+      panel.classList.add("cx-collapsed");
+    });
+    panel.querySelector(".cx-expand")?.addEventListener("click", () => {
+      state.collapsed = false;
+      panel.classList.remove("cx-collapsed");
+    });
+
+    const settings = panel.querySelector(".cx-settings");
+    settings?.classList.toggle("cx-settings-open", state.settingsOpen);
+    panel.querySelector(".cx-settings-button")?.addEventListener("click", () => {
+      state.collapsed = false;
+      panel.classList.remove("cx-collapsed");
+      state.settingsOpen = !state.settingsOpen;
+      settings?.classList.toggle("cx-settings-open", state.settingsOpen);
+    });
+
+    const captureButton = panel.querySelector(".cx-shortcut-capture");
+    captureButton?.addEventListener("click", () => {
+      captureButton.textContent = "Pressione a combinação...";
+      captureButton.classList.add("cx-capturing");
+
+      const capture = async (event) => {
+        if (["Alt", "Control", "Meta", "Shift"].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        documentImpl.removeEventListener("keydown", capture, true);
+
+        if (!event.altKey && !event.ctrlKey && !event.metaKey) {
+          captureButton.textContent = "Use Ctrl, Alt ou Meta + tecla";
+          captureButton.classList.remove("cx-capturing");
+          return;
+        }
+
+        state.shortcut = await settingsStore.saveShortcut({
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          key: event.key.toLowerCase(),
+        });
+        updateShortcutLabels();
+        captureButton.textContent = "Alterar";
+        captureButton.classList.remove("cx-capturing");
+      };
+
+      documentImpl.addEventListener("keydown", capture, true);
+    });
+
+    panel.querySelector(".cx-shortcut-reset")?.addEventListener("click", async () => {
+      state.shortcut = await settingsStore.saveShortcut({ ...DEFAULT_SHORTCUT });
+      updateShortcutLabels();
+    });
+
+    panel.querySelector(".cx-position-reset")?.addEventListener("click", async () => {
+      state.position = null;
+      panel.style.left = "";
+      panel.style.top = "";
+      panel.style.right = "";
+      panel.style.bottom = "";
+      await settingsStore.resetPanelPosition();
+    });
+
+    updateShortcutLabels();
+
+    panel.querySelectorAll(".cx-copy-query").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const query = queriesByPolicyId.get(button.dataset.policyId) || "";
+        const copied = query && (await copyText(query));
+        button.textContent = copied ? "✓" : "!";
+        button.title = copied ? "Copied" : "Could not copy";
+        windowImpl.setTimeout(() => {
+          button.textContent = "⧉";
+          button.title = "Copy encoded query";
+        }, 1400);
+      });
+    });
+
+    return panel;
+  }
+
+  function renderLoading() {
+    return render(
+      "carregando...",
+      '<div class="cx-body"><p class="cx-muted">Buscando UI Policies deste item...</p></div>',
+    );
+  }
+
+  function renderError(error) {
+    return render(
+      "erro",
+      `<div class="cx-body">
+        <p>Nao consegui buscar os dados: <strong>${escapeHtml(error.message)}</strong></p>
+        <p class="cx-muted">Confere se voce esta logado na instancia e se seu usuario tem acesso de leitura a catalog_ui_policy. Depois recarrega a pagina.</p>
+      </div>`,
+    );
+  }
+
+  function focusItems(policyIds, scriptIds) {
+    const panel = getPanel();
+    if (!panel) return;
+    state.hidden = false;
+    state.collapsed = false;
+    panel.classList.remove("cx-hidden", "cx-collapsed");
+    panel
+      .querySelectorAll(".cx-highlight")
+      .forEach((item) => item.classList.remove("cx-highlight"));
+
+    const visibleCard = (selector) =>
+      [...panel.querySelectorAll(selector)].find(
+        (card) => !card.closest(".cx-view-hidden"),
+      );
+    const targets = [
+      ...policyIds.map((id) => visibleCard(`[data-policy-card="${id}"]`)),
+      ...scriptIds.map((id) => visibleCard(`[data-script-card="${id}"]`)),
+    ].filter(Boolean);
+
+    targets.forEach((target) => target.classList.add("cx-highlight"));
+    targets[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function init() {
+    documentImpl.addEventListener(
+      "keydown",
+      (event) => {
+        if (matchesShortcut(event, state.shortcut) && getPanel()) {
+          event.preventDefault();
+          event.stopPropagation();
+          toggle();
+        }
+      },
+      true,
+    );
+
+    runtime?.onMessage.addListener((message) => {
+      if (message?.type === "TOGGLE_CATALOG_XRAY") toggle();
+    });
+
+    windowImpl.addEventListener("resize", () => applyPosition());
+
+    settingsStore.loadShortcut().then((shortcut) => {
+      state.shortcut = shortcut;
+      updateShortcutLabels();
+    });
+    settingsStore.loadPanelPosition().then((position) => {
+      state.position = position;
+      applyPosition();
+    });
+  }
+
+  return {
+    init,
+    render,
+    renderLoading,
+    renderError,
+    focusItems,
+    setViewController(controller) {
+      state.viewController = controller;
+    },
+    selectVariable(variableId) {
+      state.viewController?.selectVariable(variableId);
+    },
+  };
+}

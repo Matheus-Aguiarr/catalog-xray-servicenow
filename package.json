@@ -1,1 +1,17 @@
-{"devDependencies":{"esbuild":"^0.28.2"},"engines":{"node":">=20"},"name":"catalog-xray-servicenow","private":true,"scripts":{"build":"node build.mjs","check":"npm run build && npm test","test":"node --test"},"type":"module","version":"0.4.2"}
+{
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "catalog-xray-servicenow",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "npm run build && npm test",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "0.5.0"
+}

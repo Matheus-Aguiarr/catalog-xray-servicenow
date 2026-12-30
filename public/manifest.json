@@ -30,16 +30,18 @@
   "name": "Catalog X-Ray for ServiceNow",
   "permissions": [
     "scripting",
-    "storage"
+    "storage",
+    "activeTab"
   ],
-  "version": "0.4.2",
+  "version": "0.5.0",
   "action": {
-    "default_title": "Abrir/fechar Catalog X-Ray",
+    "default_title": "Catalog X-Ray",
     "default_icon": {
       "128": "icons/icon128.png",
       "16": "icons/icon16.png",
       "48": "icons/icon48.png"
-    }
+    },
+    "default_popup": "popup.html"
   },
   "commands": {
     "toggle-catalog-xray": {
@@ -48,5 +50,8 @@
       },
       "description": "Abrir/fechar Catalog X-Ray"
     }
-  }
+  },
+  "optional_host_permissions": [
+    "https://*/*"
+  ]
 }

@@ -1,0 +1,19 @@
+/* Panel settings. */
+#catalog-xray-panel .cx-settings {
+  display: none; padding: 12px; background: #1d1830;
+  border-bottom: 1px solid var(--cx-border);
+}
+#catalog-xray-panel.cx-collapsed .cx-settings { display: none; }
+#catalog-xray-panel .cx-settings.cx-settings-open { display: block; }
+#catalog-xray-panel .cx-settings kbd {
+  background: var(--cx-bg); border: 1px solid #4b4365; border-bottom-width: 2px;
+  border-radius: 5px; color: var(--cx-text); padding: 1px 6px; font-family: inherit;
+}
+#catalog-xray-panel .cx-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#catalog-xray-panel .cx-settings-actions button {
+  background: var(--cx-surface-active); color: var(--cx-text); border: 1px solid #4b4365;
+  border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit;
+}
+#catalog-xray-panel .cx-settings-actions button:hover { border-color: var(--cx-accent); }
+#catalog-xray-panel .cx-settings-actions .cx-capturing { border-color: var(--cx-accent-light); color: #d6bcfa; }
+#catalog-xray-panel .cx-settings p { margin: 10px 0 0; font-size: 12px; }

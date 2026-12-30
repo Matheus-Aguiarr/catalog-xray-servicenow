@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Catalog X-Ray</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="logo">X</span>
+        <div>
+          <h1>Catalog X-Ray</h1>
+          <p id="origin">Verificando esta aba...</p>
+        </div>
+      </header>
+
+      <p id="status" class="status">Carregando...</p>
+
+      <div class="actions">
+        <button id="toggle" type="button">Abrir/fechar painel</button>
+        <button id="enable" type="button" hidden>Ativar nesta instância</button>
+        <button id="disable" type="button" class="secondary" hidden>Desativar neste domínio</button>
+      </div>
+
+      <p class="note">
+        Domínios <code>*.service-now.com</code> funcionam automaticamente. Em domínio
+        customizado, o acesso é pedido só para esta origem.
+      </p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

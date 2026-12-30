@@ -4,15 +4,16 @@
 // painel com a contagem e o resumo de cada policy.
 // Nenhum dado sai da instancia: e o navegador falando com o proprio ServiceNow.
 
-import { buildCatalogMap, refId, resolveClientScripts } from "./catalog-data.js";
+import { buildCatalogMap } from "./catalog-data.js";
 import { parseCondition } from "./condition-parser.js";
+import { detectContext } from "./context.js";
+import { createServiceNowClient, loadCatalogData } from "./servicenow-api.js";
 
 (function () {
   "use strict";
   if (window.__catalogXrayLoaded) return;
   window.__catalogXrayLoaded = true;
 
-  const SYS_ID = /^[0-9a-f]{32}$/i;
   const DEFAULT_SHORTCUT = { altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, key: "x", label: "Alt + X" };
   let shortcut = { ...DEFAULT_SHORTCUT };
   let panelHidden = false;
@@ -150,102 +151,6 @@ import { parseCondition } from "./condition-parser.js";
 
   loadShortcut();
   loadPanelPosition();
-
-  // ---------- 1. Descobrir em que pagina estamos ----------
-  function detectContext() {
-    const url = new URL(window.location.href);
-    const params = url.searchParams;
-    const haystack = decodeURIComponent(url.pathname + "?" + url.search);
-
-    // Try It / portal: sysparm_id ou sys_id do item
-    const tryIt = params.get("sysparm_id");
-    if (tryIt && SYS_ID.test(tryIt) && /cat_item|servicecatalog/i.test(haystack)) {
-      return { kind: "item", sysId: tryIt };
-    }
-    if (params.get("id") === "sc_cat_item" && SYS_ID.test(params.get("sys_id") || "")) {
-      return { kind: "item", sysId: params.get("sys_id") };
-    }
-    // Formulario classico / Next Experience: tabela + sys_id na URL
-    const sysId = params.get("sys_id");
-    if (sysId && SYS_ID.test(sysId)) {
-      if (/sc_cat_item/.test(haystack)) return { kind: "item", sysId };
-      if (/sc_req_item/.test(haystack)) return { kind: "ritm", sysId };
-    }
-    return null;
-  }
-
-  // ---------- 2. Falar com a Table API ----------
-  let cachedToken = null;
-  async function getToken() {
-    if (cachedToken) return cachedToken;
-    const fromDom = document.querySelector('input[name="sysparm_ck"]')?.value;
-    if (fromDom) return (cachedToken = fromDom);
-    try {
-      const res = await chrome.runtime.sendMessage({ type: "GET_TOKEN" });
-      if (res?.token) return (cachedToken = res.token);
-    } catch (e) { /* segue sem token, a API decide */ }
-    return null;
-  }
-
-  async function apiGet(table, query, fields, limit = 200) {
-    const token = await getToken();
-    const qs = new URLSearchParams({
-      sysparm_query: query,
-      sysparm_fields: fields,
-      sysparm_limit: String(limit),
-      sysparm_display_value: "false",
-    });
-    const res = await fetch(`/api/now/table/${table}?${qs}`, {
-      credentials: "include",
-      headers: {
-        Accept: "application/json",
-        ...(token ? { "X-UserToken": token } : {}),
-      },
-    });
-    if (!res.ok) throw new Error(`${table}: HTTP ${res.status}`);
-    const json = await res.json();
-    return json.result || [];
-  }
-
-  // ---------- 3. Buscar os dados do item ----------
-  async function loadData(ctx) {
-    let itemId = ctx.sysId;
-    if (ctx.kind === "ritm") {
-      const [ritm] = await apiGet("sc_req_item", `sys_id=${ctx.sysId}`, "sys_id,number,cat_item");
-      if (!ritm) throw new Error("RITM nao encontrado");
-      itemId = refId(ritm.cat_item);
-    }
-
-    const [item] = await apiGet("sc_cat_item", `sys_id=${itemId}`, "sys_id,name,short_description");
-    const variables = await apiGet(
-      "item_option_new",
-      `cat_item=${itemId}^active=true^ORDERBYorder`,
-      "sys_id,name,question_text,type,order,mandatory"
-    );
-    const policies = await apiGet(
-      "catalog_ui_policy",
-      `catalog_item=${itemId}^ORDERBYorder`,
-      "sys_id,short_description,active,order,on_load,reverse_if_false,catalog_conditions"
-    );
-    let actions = [];
-    if (policies.length) {
-      const ids = policies.map((p) => p.sys_id).join(",");
-      actions = await apiGet(
-        "catalog_ui_policy_action",
-        `ui_policyIN${ids}`,
-        "sys_id,ui_policy,catalog_variable,variable_name,visible,mandatory,disabled,cleared,value_action,value"
-      );
-    }
-    const clientScripts = await apiGet(
-      "catalog_script_client",
-      `cat_item=${itemId}^ORDERBYname`,
-      "sys_id,name,type,active,variable_name,cat_variable,applies_to,variable_set"
-    ).catch(() => []);
-
-    resolveClientScripts(clientScripts, variables);
-
-    return { item, itemId, variables, policies, actions, clientScripts };
-  }
 
   // ---------- 5. Painel visual ----------
   const esc = (s) =>
@@ -670,7 +575,8 @@ import { parseCondition } from "./condition-parser.js";
       </div>`;
     }).join("");
 
-    const panel = renderPanel(`${header(itemName)}<div class="cx-body">
+    const warnings = (data.warnings || []).map((warning) => `<p class="cx-muted">${esc(warning)}</p>`).join("");
+    const panel = renderPanel(`${header(itemName)}<div class="cx-body">${warnings}
       <div class="cx-stats" role="tablist" aria-label="Visões do Catalog X-Ray">
         <button type="button" data-panel-view="policies"><strong>${activePolicies.length}</strong><span>UI Policies ativas</span></button>
         <button type="button" data-panel-view="variables"><strong>${affectedCount}</strong><span>variáveis afetadas</span></button>
@@ -731,11 +637,11 @@ import { parseCondition } from "./condition-parser.js";
 
   // ---------- 6. Partida ----------
   async function main() {
-    const ctx = detectContext();
+    const ctx = detectContext(window.location.href);
     if (!ctx) return; // pagina comum do ServiceNow: nao incomoda
     renderLoading();
     try {
-      renderData(await loadData(ctx));
+      renderData(await loadCatalogData(ctx, createServiceNowClient()));
     } catch (err) {
       console.error("[Catalog X-Ray]", err);
       renderError(err);

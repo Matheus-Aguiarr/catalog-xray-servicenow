@@ -14,8 +14,6 @@ export function createPanelController({
     collapsed: false,
     settingsOpen: false,
     position: null,
-    returnPosition: null,
-    shiftReasons: new Set(),
     themePreference: "auto",
     resolvedTheme: "light",
     viewController: null,
@@ -27,7 +25,7 @@ export function createPanelController({
     return windowImpl.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   }
 
-  function animatePanelHeight(panel, mutate, reason = null) {
+  function animatePanelHeight(panel, mutate) {
     if (!panel || prefersReducedMotion()) {
       mutate();
       return;
@@ -40,7 +38,7 @@ export function createPanelController({
       panel.style.height = "";
       return;
     }
-    fitPanelToViewport(panel, endHeight, reason);
+    fitPanelToViewport(panel, endHeight);
     panel.classList.add("cx-animating-height");
     panel.style.height = `${startHeight}px`;
     panel.getBoundingClientRect();
@@ -51,7 +49,7 @@ export function createPanelController({
     }, 380);
   }
 
-  function fitPanelToViewport(panel, projectedHeight, reason = null) {
+  function fitPanelToViewport(panel, projectedHeight) {
     if (!panel || !state.position) return;
     const margin = 8;
     const rect = panel.getBoundingClientRect();
@@ -61,17 +59,11 @@ export function createPanelController({
     );
     const desiredTop = Math.min(Math.max(rect.top, margin), maxTop);
     const deltaY = rect.top - desiredTop;
-    if (Math.abs(deltaY) < 1) {
-      if (reason && state.returnPosition) state.shiftReasons.add(reason);
-      return;
-    }
+    if (Math.abs(deltaY) < 1) return;
 
-    if (!state.returnPosition) {
-      state.returnPosition = { left: rect.left, top: rect.top };
-    }
-    if (reason) state.shiftReasons.add(reason);
     state.position = { left: rect.left, top: desiredTop };
     applyPosition(panel);
+    settingsStore.savePanelPosition(state.position);
     if (!prefersReducedMotion() && panel.animate) {
       panel.animate(
         [
@@ -81,28 +73,6 @@ export function createPanelController({
         { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
       );
     }
-  }
-
-  function returnPanelHome(panel) {
-    if (!panel || !state.returnPosition) return;
-    const start = panel.getBoundingClientRect();
-    state.position = state.returnPosition;
-    state.returnPosition = null;
-    state.shiftReasons.clear();
-    applyPosition(panel);
-    settingsStore.savePanelPosition(state.position);
-    if (prefersReducedMotion() || !panel.animate) return;
-    const end = panel.getBoundingClientRect();
-    const deltaX = start.left - end.left;
-    const deltaY = start.top - end.top;
-    if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return;
-    panel.animate(
-      [
-        { transform: `translate(${deltaX}px, ${deltaY}px)` },
-        { transform: "translate(0, 0)" },
-      ],
-      { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-    );
   }
 
   function animatePositionReset(panel) {
@@ -215,8 +185,6 @@ export function createPanelController({
         headerElement.removeEventListener("pointermove", move);
         headerElement.removeEventListener("pointerup", finish);
         headerElement.removeEventListener("pointercancel", finish);
-        state.returnPosition = null;
-        state.shiftReasons.clear();
         settingsStore.savePanelPosition(state.position);
       };
 
@@ -299,13 +267,12 @@ export function createPanelController({
         state.collapsed = true;
         panel.classList.add("cx-collapsed");
       });
-      returnPanelHome(panel);
     });
     panel.querySelector(".cx-expand")?.addEventListener("click", () => {
       animatePanelHeight(panel, () => {
         state.collapsed = false;
         panel.classList.remove("cx-collapsed");
-      }, "expand");
+      });
     });
 
     const settings = panel.querySelector(".cx-settings");
@@ -315,7 +282,7 @@ export function createPanelController({
         animatePanelHeight(panel, () => {
           state.collapsed = false;
           panel.classList.remove("cx-collapsed");
-        }, "expand");
+        });
       }
       const openingSettings = !state.settingsOpen;
       if (openingSettings) {
@@ -328,14 +295,10 @@ export function createPanelController({
           ) +
           settingsHeight +
           10;
-        fitPanelToViewport(panel, projectedHeight, "settings");
+        fitPanelToViewport(panel, projectedHeight);
       }
       state.settingsOpen = openingSettings;
       settings?.classList.toggle("cx-settings-open", state.settingsOpen);
-      if (!openingSettings) {
-        state.shiftReasons.delete("settings");
-        if (state.shiftReasons.size === 0) returnPanelHome(panel);
-      }
     });
 
     const captureButton = panel.querySelector(".cx-shortcut-capture");
@@ -386,8 +349,6 @@ export function createPanelController({
 
     panel.querySelector(".cx-position-reset")?.addEventListener("click", async () => {
       state.position = null;
-      state.returnPosition = null;
-      state.shiftReasons.clear();
       animatePositionReset(panel);
       await settingsStore.resetPanelPosition();
     });

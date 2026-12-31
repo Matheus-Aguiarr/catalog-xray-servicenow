@@ -1,5 +1,6 @@
 import { escapeHtml } from "./panel-views.js";
 import { DEFAULT_SHORTCUT, matchesShortcut, shortcutLabel } from "./settings.js";
+import { detectInstanceTheme, resolveTheme } from "./theme.js";
 
 export function createPanelController({
   documentImpl = globalThis.document,
@@ -13,10 +14,26 @@ export function createPanelController({
     collapsed: false,
     settingsOpen: false,
     position: null,
+    themePreference: "auto",
+    resolvedTheme: "light",
     viewController: null,
   };
 
   const getPanel = () => documentImpl.getElementById("catalog-xray-panel");
+
+  function applyTheme() {
+    const detected = detectInstanceTheme({ documentImpl, windowImpl });
+    state.resolvedTheme = resolveTheme(state.themePreference, detected);
+    documentImpl.documentElement.dataset.catalogXrayTheme = state.resolvedTheme;
+    const panel = getPanel();
+    if (panel) panel.dataset.theme = state.resolvedTheme;
+    panel?.querySelectorAll("[data-theme-preference]").forEach((button) => {
+      const selected = button.dataset.themePreference === state.themePreference;
+      button.classList.toggle("cx-theme-active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    return state.resolvedTheme;
+  }
 
   function updateShortcutLabels() {
     documentImpl.querySelectorAll(".cx-shortcut-value").forEach((element) => {
@@ -128,6 +145,14 @@ export function createPanelController({
         <strong>Abrir/fechar Catalog X-Ray</strong>
         <div class="cx-muted">Atalho atual: <kbd class="cx-shortcut-value">Alt + X</kbd></div>
       </div>
+      <div class="cx-theme-setting">
+        <span>Tema</span>
+        <div class="cx-theme-options" role="group" aria-label="Tema do Catalog X-Ray">
+          <button type="button" data-theme-preference="auto">Automático</button>
+          <button type="button" data-theme-preference="light">Claro</button>
+          <button type="button" data-theme-preference="dark">Escuro</button>
+        </div>
+      </div>
       <div class="cx-settings-actions">
         <button class="cx-shortcut-capture" type="button">Alterar</button>
         <button class="cx-shortcut-reset" type="button">Restaurar atalho</button>
@@ -145,6 +170,7 @@ export function createPanelController({
     panel.classList.toggle("cx-collapsed", state.collapsed);
     panel.innerHTML = `${header(title)}${bodyHtml}`;
     documentImpl.body.appendChild(panel);
+    applyTheme();
     applyPosition(panel);
     enableDrag(panel);
 
@@ -205,6 +231,15 @@ export function createPanelController({
     panel.querySelector(".cx-shortcut-reset")?.addEventListener("click", async () => {
       state.shortcut = await settingsStore.saveShortcut({ ...DEFAULT_SHORTCUT });
       updateShortcutLabels();
+    });
+
+    panel.querySelectorAll("[data-theme-preference]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        state.themePreference = await settingsStore.saveThemePreference(
+          button.dataset.themePreference,
+        );
+        applyTheme();
+      });
     });
 
     panel.querySelector(".cx-position-reset")?.addEventListener("click", async () => {
@@ -301,6 +336,35 @@ export function createPanelController({
       state.position = position;
       applyPosition();
     });
+    settingsStore.loadThemePreference().then((preference) => {
+      state.themePreference = preference;
+      applyTheme();
+    });
+
+    windowImpl
+      .matchMedia?.("(prefers-color-scheme: dark)")
+      ?.addEventListener?.("change", () => {
+        if (state.themePreference === "auto") applyTheme();
+      });
+
+    if (windowImpl.MutationObserver) {
+      let themeTimer = null;
+      const observer = new windowImpl.MutationObserver(() => {
+        if (state.themePreference !== "auto") return;
+        windowImpl.clearTimeout(themeTimer);
+        themeTimer = windowImpl.setTimeout(applyTheme, 120);
+      });
+      observer.observe(documentImpl.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "style", "data-theme", "data-color-scheme"],
+      });
+      if (documentImpl.body) {
+        observer.observe(documentImpl.body, {
+          attributes: true,
+          attributeFilter: ["class", "style", "data-theme", "data-color-scheme"],
+        });
+      }
+    }
   }
 
   return {

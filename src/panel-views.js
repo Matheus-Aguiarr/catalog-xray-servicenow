@@ -153,7 +153,8 @@ export function renderCatalogView(data) {
     .join("");
 
   const bodyHtml = `<div class="cx-body">${warnings}
-      <div class="cx-stats" role="tablist" aria-label="Visões do Catalog X-Ray">
+      <div class="cx-stats" role="tablist" aria-label="Visões do Catalog X-Ray" data-active-index="0">
+        <span class="cx-stats-indicator" aria-hidden="true"></span>
         <button type="button" role="tab" data-panel-view="policies"><strong>${activePolicies.length}</strong><span>UI Policies ativas</span></button>
         <button type="button" role="tab" data-panel-view="variables"><strong>${affectedCount}</strong><span>variáveis afetadas</span></button>
         <button type="button" role="tab" data-panel-view="scripts"><strong>${data.clientScripts.length}</strong><span>Client Scripts</span></button>
@@ -167,37 +168,60 @@ export function renderCatalogView(data) {
     </div>`;
 
   function bind(panel) {
-    const showView = (view) => {
+    const viewOrder = ["policies", "variables", "scripts"];
+    let currentView = null;
+
+    const animateIn = (element) => {
+      if (!element) return;
+      element.classList.remove("cx-view-enter");
+      void element.offsetWidth;
+      element.classList.add("cx-view-enter");
+    };
+
+    const showView = (view, { animate = true } = {}) => {
+      const changed = currentView !== view;
+      currentView = view;
+      const stats = panel.querySelector(".cx-stats");
+      if (stats) stats.dataset.activeIndex = String(viewOrder.indexOf(view));
+
       panel.querySelectorAll("[data-panel-view]").forEach((button) => {
         const selected = button.dataset.panelView === view;
         button.classList.toggle("cx-stat-active", selected);
         button.setAttribute("aria-selected", String(selected));
       });
       panel.querySelectorAll("[data-view-section]").forEach((section) => {
-        section.classList.toggle("cx-view-hidden", section.dataset.viewSection !== view);
+        const selected = section.dataset.viewSection === view;
+        section.classList.toggle("cx-view-hidden", !selected);
+        if (selected && changed && animate) animateIn(section);
       });
       panel.querySelector(".cx-body")?.scrollTo({ top: 0 });
     };
 
-    const showVariableList = () => {
-      panel.querySelector(".cx-variable-list")?.classList.remove("cx-view-hidden");
+    const showVariableList = ({ animate = true } = {}) => {
+      const list = panel.querySelector(".cx-variable-list");
+      list?.classList.remove("cx-view-hidden");
       panel
         .querySelectorAll("[data-variable-detail]")
         .forEach((detail) => detail.classList.add("cx-view-hidden"));
+      if (animate) animateIn(list);
     };
 
     const selectVariable = (variableId) => {
       showView("variables");
       panel.querySelector(".cx-variable-list")?.classList.add("cx-view-hidden");
       panel.querySelectorAll("[data-variable-detail]").forEach((detail) => {
-        detail.classList.toggle("cx-view-hidden", detail.dataset.variableDetail !== variableId);
+        const selected = detail.dataset.variableDetail === variableId;
+        detail.classList.toggle("cx-view-hidden", !selected);
+        if (selected) animateIn(detail);
       });
       panel.querySelector(".cx-body")?.scrollTo({ top: 0 });
     };
 
     panel.querySelectorAll("[data-panel-view]").forEach((button) => {
       button.addEventListener("click", () => {
-        if (button.dataset.panelView === "variables") showVariableList();
+        if (button.dataset.panelView === "variables") {
+          showVariableList({ animate: false });
+        }
         showView(button.dataset.panelView);
       });
     });
@@ -205,10 +229,10 @@ export function renderCatalogView(data) {
       button.addEventListener("click", () => selectVariable(button.dataset.variableRow));
     });
     panel.querySelectorAll(".cx-back").forEach((button) => {
-      button.addEventListener("click", showVariableList);
+      button.addEventListener("click", () => showVariableList());
     });
 
-    showView("policies");
+    showView("policies", { animate: false });
     return { showView, selectVariable };
   }
 

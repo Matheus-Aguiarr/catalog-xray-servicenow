@@ -56,6 +56,8 @@ test("renders counters, readable condition, warning and safe record links", () =
 
   assert.equal(view.title, "teste");
   assert.match(view.bodyHtml, /UI Policies ativas/);
+  assert.match(view.bodyHtml, /cx-stats-indicator/);
+  assert.match(view.bodyHtml, /data-active-index="0"/);
   assert.match(view.bodyHtml, /nome/);
   assert.match(view.bodyHtml, /is not empty/);
   assert.match(view.bodyHtml, /Aviso de teste/);

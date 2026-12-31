@@ -14,6 +14,7 @@ export function createPanelController({
     collapsed: false,
     settingsOpen: false,
     position: null,
+    returnPosition: null,
     themePreference: "auto",
     resolvedTheme: "light",
     viewController: null,
@@ -61,9 +62,11 @@ export function createPanelController({
     const deltaY = rect.top - desiredTop;
     if (Math.abs(deltaY) < 1) return;
 
+    if (!state.returnPosition) {
+      state.returnPosition = { left: rect.left, top: rect.top };
+    }
     state.position = { left: rect.left, top: desiredTop };
     applyPosition(panel);
-    settingsStore.savePanelPosition(state.position);
     if (!prefersReducedMotion() && panel.animate) {
       panel.animate(
         [
@@ -73,6 +76,27 @@ export function createPanelController({
         { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
       );
     }
+  }
+
+  function returnPanelHome(panel) {
+    if (!panel || !state.returnPosition) return;
+    const start = panel.getBoundingClientRect();
+    state.position = state.returnPosition;
+    state.returnPosition = null;
+    applyPosition(panel);
+    settingsStore.savePanelPosition(state.position);
+    if (prefersReducedMotion() || !panel.animate) return;
+    const end = panel.getBoundingClientRect();
+    const deltaX = start.left - end.left;
+    const deltaY = start.top - end.top;
+    if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return;
+    panel.animate(
+      [
+        { transform: `translate(${deltaX}px, ${deltaY}px)` },
+        { transform: "translate(0, 0)" },
+      ],
+      { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
   }
 
   function animatePositionReset(panel) {
@@ -185,6 +209,7 @@ export function createPanelController({
         headerElement.removeEventListener("pointermove", move);
         headerElement.removeEventListener("pointerup", finish);
         headerElement.removeEventListener("pointercancel", finish);
+        state.returnPosition = null;
         settingsStore.savePanelPosition(state.position);
       };
 
@@ -267,6 +292,7 @@ export function createPanelController({
         state.collapsed = true;
         panel.classList.add("cx-collapsed");
       });
+      returnPanelHome(panel);
     });
     panel.querySelector(".cx-expand")?.addEventListener("click", () => {
       animatePanelHeight(panel, () => {
@@ -299,6 +325,15 @@ export function createPanelController({
       }
       state.settingsOpen = openingSettings;
       settings?.classList.toggle("cx-settings-open", state.settingsOpen);
+      if (!openingSettings && state.returnPosition) {
+        const settingsHeight =
+          settings?.querySelector(".cx-settings-inner")?.scrollHeight || 0;
+        const closedHeight =
+          panel.getBoundingClientRect().height - settingsHeight - 10;
+        if (state.returnPosition.top + closedHeight <= windowImpl.innerHeight - 8) {
+          returnPanelHome(panel);
+        }
+      }
     });
 
     const captureButton = panel.querySelector(".cx-shortcut-capture");
@@ -349,6 +384,7 @@ export function createPanelController({
 
     panel.querySelector(".cx-position-reset")?.addEventListener("click", async () => {
       state.position = null;
+      state.returnPosition = null;
       animatePositionReset(panel);
       await settingsStore.resetPanelPosition();
     });

@@ -1,10 +1,17 @@
 import { isDefaultServiceNowHost, originPatternForUrl } from "./custom-domains.js";
 
-const originElement = document.getElementById("origin");
 const statusElement = document.getElementById("status");
+const statusTitleElement = document.getElementById("status-title");
+const statusDetailElement = document.getElementById("status-detail");
 const toggleButton = document.getElementById("toggle");
 const enableButton = document.getElementById("enable");
 const disableButton = document.getElementById("disable");
+
+function setStatus(title, detail, state = "ready") {
+  statusTitleElement.textContent = title;
+  statusDetailElement.textContent = detail;
+  statusElement.dataset.state = state;
+}
 
 let activeTab = null;
 let originPattern = null;
@@ -33,33 +40,37 @@ async function refresh() {
   [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
   if (!activeTab?.url) {
-    originElement.textContent = "Aba atual";
-    statusElement.textContent = "Não consegui identificar a URL desta aba.";
+    setStatus("Aba não identificada", "Não consegui identificar a URL desta aba.", "error");
     toggleButton.disabled = true;
     return;
   }
 
   const url = new URL(activeTab.url);
-  originElement.textContent = url.hostname;
   originPattern = originPatternForUrl(activeTab.url);
 
   if (!originPattern) {
-    statusElement.textContent = "O Catalog X-Ray funciona em instâncias ServiceNow via HTTPS.";
+    setStatus("Fora de uma instância", "O Catalog X-Ray funciona em instâncias ServiceNow via HTTPS.", "error");
     toggleButton.disabled = true;
     return;
   }
 
   if (isDefaultServiceNowHost(url.hostname)) {
-    statusElement.textContent = "Domínio padrão do ServiceNow: ativado automaticamente.";
+    setStatus("Ativo nesta instância", url.hostname);
     enableButton.hidden = true;
     disableButton.hidden = true;
     return;
   }
 
   const enabled = await chrome.permissions.contains({ origins: [originPattern] });
-  statusElement.textContent = enabled
-    ? "Domínio customizado ativado. O painel carrega automaticamente nesta instância."
-    : "Domínio customizado ainda não ativado. Você pode ativar só para esta origem, sem liberar a web inteira.";
+  if (enabled) {
+    setStatus("Ativo nesta instância", url.hostname);
+  } else {
+    setStatus(
+      "Domínio customizado",
+      `${url.hostname} ainda não está ativado. A permissão vale só para esta origem.`,
+      "pending",
+    );
+  }
   enableButton.hidden = enabled;
   disableButton.hidden = !enabled;
 }
@@ -69,7 +80,7 @@ toggleButton.addEventListener("click", async () => {
   try {
     await togglePanel();
   } catch {
-    statusElement.textContent = "Não consegui injetar o painel nesta aba. Confira se ela é uma instância ServiceNow.";
+    setStatus("Não consegui abrir", "Confira se esta aba é uma instância ServiceNow.", "error");
     toggleButton.disabled = false;
   }
 });
@@ -78,7 +89,7 @@ enableButton.addEventListener("click", async () => {
   enableButton.disabled = true;
   const granted = await chrome.permissions.request({ origins: [originPattern] });
   if (!granted) {
-    statusElement.textContent = "Permissão não concedida. Nada foi ativado neste domínio.";
+    setStatus("Permissão não concedida", "Nada foi ativado neste domínio.", "error");
     enableButton.disabled = false;
     return;
   }
@@ -102,5 +113,5 @@ disableButton.addEventListener("click", async () => {
 
 refresh().catch((error) => {
   console.error("[Catalog X-Ray popup]", error);
-  statusElement.textContent = "Não consegui verificar esta aba.";
+  setStatus("Não consegui verificar", "Feche e abra o popup para tentar de novo.", "error");
 });

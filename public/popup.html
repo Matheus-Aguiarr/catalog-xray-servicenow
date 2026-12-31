@@ -12,21 +12,27 @@
         <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="m9 9 6 6M15 9l-6 6" stroke="#8fd0ae"/></svg></span>
         <div>
           <h1>Catalog X-Ray</h1>
-          <p id="origin">Verificando esta aba...</p>
+          <p>Inspeção de catálogo</p>
         </div>
       </header>
 
-      <p id="status" class="status">Carregando...</p>
+      <section id="status" class="status" data-state="loading">
+        <span class="status-dot" aria-hidden="true"></span>
+        <div>
+          <strong id="status-title">Verificando esta aba</strong>
+          <p id="status-detail">Só um instante...</p>
+        </div>
+      </section>
 
       <div class="actions">
-        <button id="toggle" type="button">Abrir/fechar painel</button>
+        <button id="toggle" type="button">Abrir painel</button>
         <button id="enable" type="button" hidden>Ativar nesta instância</button>
         <button id="disable" type="button" class="secondary" hidden>Desativar neste domínio</button>
       </div>
 
       <p class="note">
-        Domínios <code>*.service-now.com</code> funcionam automaticamente. Em domínio
-        customizado, o acesso é pedido só para esta origem.
+        <span aria-hidden="true">◈</span>
+        <span>Domínios <code>*.service-now.com</code> funcionam automaticamente. Em domínio customizado, a permissão é só para aquela origem.</span>
       </p>
     </main>
     <script src="popup.js"></script>

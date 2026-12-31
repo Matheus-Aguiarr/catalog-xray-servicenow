@@ -27,6 +27,8 @@ export function createPanelController({
     documentImpl.documentElement.dataset.catalogXrayTheme = state.resolvedTheme;
     const panel = getPanel();
     if (panel) panel.dataset.theme = state.resolvedTheme;
+    const themeOptions = panel?.querySelector(".cx-theme-options");
+    if (themeOptions) themeOptions.dataset.selected = state.themePreference;
     panel?.querySelectorAll("[data-theme-preference]").forEach((button) => {
       const selected = button.dataset.themePreference === state.themePreference;
       button.classList.toggle("cx-theme-active", selected);
@@ -36,8 +38,13 @@ export function createPanelController({
   }
 
   function updateShortcutLabels() {
+    const label = state.shortcut.label || shortcutLabel(state.shortcut);
     documentImpl.querySelectorAll(".cx-shortcut-value").forEach((element) => {
-      element.textContent = state.shortcut.label || shortcutLabel(state.shortcut);
+      element.innerHTML = label
+        .split(" + ")
+        .map((part) => `<kbd>${escapeHtml(part)}</kbd>`)
+        .join('<span aria-hidden="true">+</span>');
+      element.setAttribute("aria-label", label);
     });
   }
 
@@ -141,24 +148,27 @@ export function createPanelController({
       <button class="cx-close" title="Fechar" aria-label="Fechar">×</button>
     </div>
     <div class="cx-settings">
-      <div>
-        <strong>Abrir/fechar Catalog X-Ray</strong>
-        <div class="cx-muted">Atalho atual: <kbd class="cx-shortcut-value">Alt + X</kbd></div>
-      </div>
-      <div class="cx-theme-setting">
-        <span>Tema</span>
-        <div class="cx-theme-options" role="group" aria-label="Tema do Catalog X-Ray">
-          <button type="button" data-theme-preference="auto">Automático</button>
+      <div class="cx-setting-row">
+        <div><strong>Tema</strong><span>Segue a instância por padrão</span></div>
+        <div class="cx-theme-options" data-selected="auto" role="group" aria-label="Tema do Catalog X-Ray">
+          <button type="button" data-theme-preference="auto">Auto</button>
           <button type="button" data-theme-preference="light">Claro</button>
           <button type="button" data-theme-preference="dark">Escuro</button>
         </div>
       </div>
-      <div class="cx-settings-actions">
-        <button class="cx-shortcut-capture" type="button">Alterar</button>
-        <button class="cx-shortcut-reset" type="button">Restaurar atalho</button>
-        <button class="cx-position-reset" type="button">Restaurar posição</button>
+      <div class="cx-setting-row">
+        <div><strong>Atalho</strong><span>Abrir ou fechar o painel</span></div>
+        <div class="cx-shortcut-controls">
+          <span class="cx-shortcut-value"><kbd>Alt</kbd><span aria-hidden="true">+</span><kbd>X</kbd></span>
+          <button class="cx-shortcut-capture" type="button">Alterar</button>
+          <button class="cx-shortcut-reset cx-text-button" type="button">Restaurar</button>
+        </div>
       </div>
-      <p class="cx-muted">Arraste pela barra superior para mover. Você também pode clicar no ícone da extensão ou usar Alt + Shift + X.</p>
+      <div class="cx-setting-row">
+        <div><strong>Posição</strong><span>Arraste pela barra superior</span></div>
+        <button class="cx-position-reset cx-ghost-button" type="button">Restaurar</button>
+      </div>
+      <p class="cx-settings-foot">Também abre pelo ícone da extensão ou com <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd>.</p>
     </div>`;
   }
 

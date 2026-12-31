@@ -106,8 +106,13 @@ export function createBadgeInjector({
       const badge = documentImpl.createElement("button");
       badge.type = "button";
       badge.className = `cx-variable-badge cx-variable-badge-${kind}`;
-      badge.textContent =
-        kind === "policy" ? `UI Policy ×${count}` : `Client Script ×${count}`;
+      const label = kind === "policy" ? "UI Policy" : "Client Script";
+      badge.setAttribute("aria-label", `${label}: ${count}`);
+      badge.innerHTML = `${
+        kind === "policy"
+          ? '<svg class="cx-variable-badge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>'
+          : '<svg class="cx-variable-badge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>'
+      }<span>${label}</span><span class="cx-variable-badge-count">${count}</span>`;
       badge.title = title;
       badge.addEventListener("click", (event) => {
         event.preventDefault();

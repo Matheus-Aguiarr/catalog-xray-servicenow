@@ -132,6 +132,6 @@ npm run check
 
 ## Status
 
-Current version: **0.5.0**
+Current version: **0.6.0**
 
 Catalog X-Ray is an independent personal project and is not affiliated with ServiceNow.

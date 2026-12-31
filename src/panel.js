@@ -38,6 +38,7 @@ export function createPanelController({
       panel.style.height = "";
       return;
     }
+    fitPanelToViewport(panel, endHeight);
     panel.classList.add("cx-animating-height");
     panel.style.height = `${startHeight}px`;
     panel.getBoundingClientRect();
@@ -46,6 +47,32 @@ export function createPanelController({
       panel.classList.remove("cx-animating-height");
       panel.style.height = "";
     }, 380);
+  }
+
+  function fitPanelToViewport(panel, projectedHeight) {
+    if (!panel || !state.position) return;
+    const margin = 8;
+    const rect = panel.getBoundingClientRect();
+    const maxTop = Math.max(
+      margin,
+      windowImpl.innerHeight - projectedHeight - margin,
+    );
+    const desiredTop = Math.min(Math.max(rect.top, margin), maxTop);
+    const deltaY = rect.top - desiredTop;
+    if (Math.abs(deltaY) < 1) return;
+
+    state.position = { left: rect.left, top: desiredTop };
+    applyPosition(panel);
+    settingsStore.savePanelPosition(state.position);
+    if (!prefersReducedMotion() && panel.animate) {
+      panel.animate(
+        [
+          { transform: `translateY(${deltaY}px)` },
+          { transform: "translateY(0)" },
+        ],
+        { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+    }
   }
 
   function animatePositionReset(panel) {
@@ -257,7 +284,20 @@ export function createPanelController({
           panel.classList.remove("cx-collapsed");
         });
       }
-      state.settingsOpen = !state.settingsOpen;
+      const openingSettings = !state.settingsOpen;
+      if (openingSettings) {
+        const settingsHeight =
+          settings?.querySelector(".cx-settings-inner")?.scrollHeight || 0;
+        const projectedHeight =
+          Math.max(
+            panel.getBoundingClientRect().height,
+            panel.scrollHeight,
+          ) +
+          settingsHeight +
+          10;
+        fitPanelToViewport(panel, projectedHeight);
+      }
+      state.settingsOpen = openingSettings;
       settings?.classList.toggle("cx-settings-open", state.settingsOpen);
     });
 

@@ -189,7 +189,7 @@ export function renderCatalogView(data) {
         ${variable ? `<span>variável: <code>${escapeHtml(variable)}</code></span>` : ""}
       </div>
       <div class="cx-card-foot">
-        <span class="cx-card-meta">sem resumo inventado</span>
+        <span class="cx-card-meta"></span>
         <a class="cx-open" href="/catalog_script_client.do?sys_id=${escapeHtml(script.sys_id)}" target="_blank" rel="noopener noreferrer">Abrir script ↗</a>
       </div>
     </article>`;

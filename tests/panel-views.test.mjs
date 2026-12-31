@@ -64,6 +64,7 @@ test("renders counters, readable condition, warning and safe record links", () =
   assert.match(view.bodyHtml, /catalog_script_client/);
   assert.match(view.bodyHtml, /idade muda/);
   assert.match(view.bodyHtml, /gatilho:/);
+  assert.doesNotMatch(view.bodyHtml, /sem resumo inventado/);
   assert.match(view.bodyHtml, /nome/);
   assert.match(view.bodyHtml, /is not empty/);
   assert.match(view.bodyHtml, /Aviso de teste/);

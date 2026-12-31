@@ -1,3 +1,5 @@
+import { normalizeThemePreference } from "./theme.js";
+
 export const DEFAULT_SHORTCUT = {
   altKey: true,
   ctrlKey: false,
@@ -68,6 +70,25 @@ export function createSettingsStore(storage) {
       } catch {
         // A posição continua válida nesta página mesmo sem persistir.
       }
+    },
+
+    async loadThemePreference() {
+      try {
+        const stored = await storage.get("catalogXrayTheme");
+        return normalizeThemePreference(stored.catalogXrayTheme);
+      } catch {
+        return "auto";
+      }
+    },
+
+    async saveThemePreference(value) {
+      const preference = normalizeThemePreference(value);
+      try {
+        await storage.set({ catalogXrayTheme: preference });
+      } catch {
+        // A preferência continua válida nesta página mesmo sem persistir.
+      }
+      return preference;
     },
 
     async resetPanelPosition() {

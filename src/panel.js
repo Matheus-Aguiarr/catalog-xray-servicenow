@@ -1,5 +1,6 @@
 import { escapeHtml } from "./panel-views.js";
 import { DEFAULT_SHORTCUT, matchesShortcut, shortcutLabel } from "./settings.js";
+import { detectInstanceTheme, resolveTheme } from "./theme.js";
 
 export function createPanelController({
   documentImpl = globalThis.document,
@@ -13,14 +14,111 @@ export function createPanelController({
     collapsed: false,
     settingsOpen: false,
     position: null,
+    themePreference: "auto",
+    resolvedTheme: "light",
     viewController: null,
   };
 
   const getPanel = () => documentImpl.getElementById("catalog-xray-panel");
 
+  function prefersReducedMotion() {
+    return windowImpl.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  }
+
+  function animatePanelHeight(panel, mutate) {
+    if (!panel || prefersReducedMotion()) {
+      mutate();
+      return;
+    }
+    const startHeight = panel.getBoundingClientRect().height;
+    mutate();
+    panel.style.height = "auto";
+    const endHeight = panel.getBoundingClientRect().height;
+    if (Math.abs(endHeight - startHeight) < 1) {
+      panel.style.height = "";
+      return;
+    }
+    fitPanelToViewport(panel, endHeight);
+    panel.classList.add("cx-animating-height");
+    panel.style.height = `${startHeight}px`;
+    panel.getBoundingClientRect();
+    panel.style.height = `${endHeight}px`;
+    windowImpl.setTimeout(() => {
+      panel.classList.remove("cx-animating-height");
+      panel.style.height = "";
+    }, 380);
+  }
+
+  function fitPanelToViewport(panel, projectedHeight) {
+    if (!panel || !state.position) return;
+    const margin = 8;
+    const rect = panel.getBoundingClientRect();
+    const maxTop = Math.max(
+      margin,
+      windowImpl.innerHeight - projectedHeight - margin,
+    );
+    const desiredTop = Math.min(Math.max(rect.top, margin), maxTop);
+    const deltaY = rect.top - desiredTop;
+    if (Math.abs(deltaY) < 1) return;
+
+    state.position = { left: rect.left, top: desiredTop };
+    applyPosition(panel);
+    settingsStore.savePanelPosition(state.position);
+    if (!prefersReducedMotion() && panel.animate) {
+      panel.animate(
+        [
+          { transform: `translateY(${deltaY}px)` },
+          { transform: "translateY(0)" },
+        ],
+        { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+    }
+  }
+
+  function animatePositionReset(panel) {
+    const start = panel.getBoundingClientRect();
+    panel.style.left = "";
+    panel.style.top = "";
+    panel.style.right = "";
+    panel.style.bottom = "";
+    if (prefersReducedMotion() || !panel.animate) return;
+    const end = panel.getBoundingClientRect();
+    const deltaX = start.left - end.left;
+    const deltaY = start.top - end.top;
+    if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return;
+    panel.animate(
+      [
+        { transform: `translate(${deltaX}px, ${deltaY}px)` },
+        { transform: "translate(0, 0)" },
+      ],
+      { duration: 440, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  }
+
+  function applyTheme() {
+    const detected = detectInstanceTheme({ documentImpl, windowImpl });
+    state.resolvedTheme = resolveTheme(state.themePreference, detected);
+    documentImpl.documentElement.dataset.catalogXrayTheme = state.resolvedTheme;
+    const panel = getPanel();
+    if (panel) panel.dataset.theme = state.resolvedTheme;
+    const themeOptions = panel?.querySelector(".cx-theme-options");
+    if (themeOptions) themeOptions.dataset.selected = state.themePreference;
+    panel?.querySelectorAll("[data-theme-preference]").forEach((button) => {
+      const selected = button.dataset.themePreference === state.themePreference;
+      button.classList.toggle("cx-theme-active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    return state.resolvedTheme;
+  }
+
   function updateShortcutLabels() {
+    const label = state.shortcut.label || shortcutLabel(state.shortcut);
     documentImpl.querySelectorAll(".cx-shortcut-value").forEach((element) => {
-      element.textContent = state.shortcut.label || shortcutLabel(state.shortcut);
+      element.innerHTML = label
+        .split(" + ")
+        .map((part) => `<kbd>${escapeHtml(part)}</kbd>`)
+        .join('<span aria-hidden="true">+</span>');
+      element.setAttribute("aria-label", label);
     });
   }
 
@@ -115,26 +213,37 @@ export function createPanelController({
 
   function header(title) {
     return `<div class="cx-header">
-      <span class="cx-logo">X</span>
+      <span class="cx-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="m9 9 6 6M15 9l-6 6" stroke="#8fd0ae"/></svg></span>
       <span class="cx-title">Catalog X-Ray</span>
       <span class="cx-subtitle">${escapeHtml(title)}</span>
-      <button class="cx-settings-button" title="Configurações" aria-label="Configurações">⚙</button>
-      <button class="cx-min" title="Minimizar" aria-label="Minimizar">–</button>
-      <button class="cx-expand" title="Expandir" aria-label="Expandir">▢</button>
-      <button class="cx-close" title="Fechar" aria-label="Fechar">×</button>
+      <button class="cx-settings-button${state.settingsOpen ? " cx-active" : ""}" title="Configurações" aria-label="Configurações" aria-expanded="${state.settingsOpen}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.8" stroke-width="1.9"/><path d="M12 6.1V4.2M12 19.8v-1.9M6.1 12H4.2M19.8 12h-1.9M7.8 7.8 6.5 6.5M17.5 17.5l-1.3-1.3M16.2 7.8l1.3-1.3M6.5 17.5l1.3-1.3" stroke-width="3"/></svg></button>
+      <button class="cx-min" title="Minimizar" aria-label="Minimizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <button class="cx-expand" title="Expandir" aria-label="Expandir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H5v4M15 5h4v4M19 15v4h-4M5 15v4h4"/></svg></button>
+      <button class="cx-close" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
     </div>
-    <div class="cx-settings">
-      <div>
-        <strong>Abrir/fechar Catalog X-Ray</strong>
-        <div class="cx-muted">Atalho atual: <kbd class="cx-shortcut-value">Alt + X</kbd></div>
+    <div class="cx-settings${state.settingsOpen ? " cx-settings-open" : ""}"><div class="cx-settings-inner">
+      <div class="cx-setting-row">
+        <div><strong>Tema</strong><span>Segue a instância por padrão</span></div>
+        <div class="cx-theme-options" data-selected="auto" role="group" aria-label="Tema do Catalog X-Ray">
+          <button type="button" data-theme-preference="auto">Auto</button>
+          <button type="button" data-theme-preference="light">Claro</button>
+          <button type="button" data-theme-preference="dark">Escuro</button>
+        </div>
       </div>
-      <div class="cx-settings-actions">
-        <button class="cx-shortcut-capture" type="button">Alterar</button>
-        <button class="cx-shortcut-reset" type="button">Restaurar atalho</button>
-        <button class="cx-position-reset" type="button">Restaurar posição</button>
+      <div class="cx-setting-row">
+        <div><strong>Atalho</strong><span>Abrir ou fechar o painel</span></div>
+        <div class="cx-shortcut-controls">
+          <span class="cx-shortcut-value"><kbd>Alt</kbd><span aria-hidden="true">+</span><kbd>X</kbd></span>
+          <button class="cx-shortcut-capture" type="button">Alterar</button>
+          <button class="cx-shortcut-reset cx-text-button" type="button">Restaurar</button>
+        </div>
       </div>
-      <p class="cx-muted">Arraste pela barra superior para mover. Você também pode clicar no ícone da extensão ou usar Alt + Shift + X.</p>
-    </div>`;
+      <div class="cx-setting-row">
+        <div><strong>Posição</strong><span>Arraste pela barra superior</span></div>
+        <button class="cx-position-reset cx-ghost-button" type="button">Restaurar</button>
+      </div>
+      <p class="cx-settings-foot">Também abre pelo ícone da extensão ou com <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd>.</p>
+    </div></div>`;
   }
 
   function render(title, bodyHtml, queriesByPolicyId = new Map()) {
@@ -145,6 +254,7 @@ export function createPanelController({
     panel.classList.toggle("cx-collapsed", state.collapsed);
     panel.innerHTML = `${header(title)}${bodyHtml}`;
     documentImpl.body.appendChild(panel);
+    applyTheme();
     applyPosition(panel);
     enableDrag(panel);
 
@@ -153,21 +263,44 @@ export function createPanelController({
       panel.classList.add("cx-hidden");
     });
     panel.querySelector(".cx-min")?.addEventListener("click", () => {
-      state.collapsed = true;
-      panel.classList.add("cx-collapsed");
+      animatePanelHeight(panel, () => {
+        state.collapsed = true;
+        panel.classList.add("cx-collapsed");
+      });
     });
     panel.querySelector(".cx-expand")?.addEventListener("click", () => {
-      state.collapsed = false;
-      panel.classList.remove("cx-collapsed");
+      animatePanelHeight(panel, () => {
+        state.collapsed = false;
+        panel.classList.remove("cx-collapsed");
+      });
     });
 
     const settings = panel.querySelector(".cx-settings");
     settings?.classList.toggle("cx-settings-open", state.settingsOpen);
     panel.querySelector(".cx-settings-button")?.addEventListener("click", () => {
-      state.collapsed = false;
-      panel.classList.remove("cx-collapsed");
-      state.settingsOpen = !state.settingsOpen;
+      if (state.collapsed) {
+        animatePanelHeight(panel, () => {
+          state.collapsed = false;
+          panel.classList.remove("cx-collapsed");
+        });
+      }
+      const openingSettings = !state.settingsOpen;
+      if (openingSettings) {
+        const settingsHeight =
+          settings?.querySelector(".cx-settings-inner")?.scrollHeight || 0;
+        const projectedHeight =
+          Math.max(
+            panel.getBoundingClientRect().height,
+            panel.scrollHeight,
+          ) +
+          settingsHeight +
+          10;
+        fitPanelToViewport(panel, projectedHeight);
+      }
+      state.settingsOpen = openingSettings;
       settings?.classList.toggle("cx-settings-open", state.settingsOpen);
+      panel.querySelector(".cx-settings-button")?.classList.toggle("cx-active", state.settingsOpen);
+      panel.querySelector(".cx-settings-button")?.setAttribute("aria-expanded", String(state.settingsOpen));
     });
 
     const captureButton = panel.querySelector(".cx-shortcut-capture");
@@ -207,12 +340,18 @@ export function createPanelController({
       updateShortcutLabels();
     });
 
+    panel.querySelectorAll("[data-theme-preference]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        state.themePreference = await settingsStore.saveThemePreference(
+          button.dataset.themePreference,
+        );
+        applyTheme();
+      });
+    });
+
     panel.querySelector(".cx-position-reset")?.addEventListener("click", async () => {
       state.position = null;
-      panel.style.left = "";
-      panel.style.top = "";
-      panel.style.right = "";
-      panel.style.bottom = "";
+      animatePositionReset(panel);
       await settingsStore.resetPanelPosition();
     });
 
@@ -301,6 +440,35 @@ export function createPanelController({
       state.position = position;
       applyPosition();
     });
+    settingsStore.loadThemePreference().then((preference) => {
+      state.themePreference = preference;
+      applyTheme();
+    });
+
+    windowImpl
+      .matchMedia?.("(prefers-color-scheme: dark)")
+      ?.addEventListener?.("change", () => {
+        if (state.themePreference === "auto") applyTheme();
+      });
+
+    if (windowImpl.MutationObserver) {
+      let themeTimer = null;
+      const observer = new windowImpl.MutationObserver(() => {
+        if (state.themePreference !== "auto") return;
+        windowImpl.clearTimeout(themeTimer);
+        themeTimer = windowImpl.setTimeout(applyTheme, 120);
+      });
+      observer.observe(documentImpl.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "style", "data-theme", "data-color-scheme"],
+      });
+      if (documentImpl.body) {
+        observer.observe(documentImpl.body, {
+          attributes: true,
+          attributeFilter: ["class", "style", "data-theme", "data-color-scheme"],
+        });
+      }
+    }
   }
 
   return {

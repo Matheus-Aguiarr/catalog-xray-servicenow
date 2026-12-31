@@ -54,4 +54,9 @@ test("persists shortcut and panel position through the settings store", async ()
   assert.deepEqual(await store.loadPanelPosition(), { left: 120, top: 80 });
   await store.resetPanelPosition();
   assert.equal(await store.loadPanelPosition(), null);
+
+  assert.equal(await store.loadThemePreference(), "auto");
+  assert.equal(await store.saveThemePreference("dark"), "dark");
+  assert.equal(await store.loadThemePreference(), "dark");
+  assert.equal(await store.saveThemePreference("invalid"), "auto");
 });

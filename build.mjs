@@ -1,8 +1,9 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+import { renderIconPng } from "./scripts/icon.mjs";
 
 await rm("dist", { recursive: true, force: true });
-await mkdir("dist", { recursive: true });
+await mkdir("dist/icons", { recursive: true });
 
 await build({
   entryPoints: {
@@ -30,7 +31,9 @@ await Promise.all([
   cp("public/manifest.json", "dist/manifest.json"),
   cp("public/popup.html", "dist/popup.html"),
   cp("styles/popup.css", "dist/popup.css"),
-  cp("icons", "dist/icons", { recursive: true }),
+  ...[16, 32, 48, 128].map((size) =>
+    writeFile(`dist/icons/icon${size}.png`, renderIconPng(size)),
+  ),
   writeFile("dist/panel.css", styles.join("\n")),
 ]);
 

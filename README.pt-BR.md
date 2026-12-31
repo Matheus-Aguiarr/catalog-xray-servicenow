@@ -6,6 +6,8 @@ Veja quais Catalog UI Policies e Client Scripts afetam cada variável de um Cata
 
 O Catalog X-Ray é uma extensão do Chrome para desenvolvedores e administradores ServiceNow. Ao abrir um Catalog Item, ele mostra diretamente na related list de variáveis quantas UI Policies e Client Scripts ativos estão ligados a cada variável. Clique em um badge ou use o painel flutuante para inspecionar a lógica daquele campo.
 
+![Demonstração do Catalog X-Ray: badges na related list de variáveis abrindo a lógica de UI Policy e Client Script de uma variável](docs/demo.gif)
+
 ## Por quê
 
 Entender por que uma variável do catálogo aparece, some, fica obrigatória ou muda de comportamento normalmente exige pular entre o Catalog Item, UI Policies, UI Policy Actions e Client Scripts.
@@ -31,6 +33,11 @@ O Catalog X-Ray coloca esse mapa onde o trabalho acontece: do lado da própria v
 - **Alt + Shift + X** também alterna o painel.
 - Domínios ServiceNow customizados podem ser ativados uma origem por vez pelo popup da extensão.
 - A posição do painel e a preferência de atalho ficam salvas localmente no Chrome.
+- Tema claro/escuro em vidro que acompanha a instância ServiceNow, com opção Auto / Claro / Escuro nas configurações.
+
+![Catalog X-Ray alternando entre os temas escuro e claro](docs/theme.gif)
+
+![Painel do Catalog X-Ray sendo arrastado e restaurado para a posição padrão](docs/drag.gif)
 
 ## Instalação local
 
@@ -125,6 +132,6 @@ npm run check
 
 ## Status
 
-Versão atual: **0.5.0**
+Versão atual: **0.6.0**
 
 O Catalog X-Ray é um projeto pessoal independente e não é afiliado à ServiceNow.

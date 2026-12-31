@@ -18,7 +18,7 @@ export function escapeHtml(value) {
 export function conditionHtml(policy, variableById) {
   const raw = policy.catalog_conditions || "";
   if (!raw) {
-    return '<div class="cx-cond"><span class="cx-cond-label">when</span><span class="cx-muted">no condition</span></div>';
+    return '<div class="cx-flow-step"><span class="cx-flow-label">SE</span><div class="cx-clauses"><span class="cx-clause"><span class="cx-cond-field">sempre</span></span></div></div>';
   }
 
   const clauses = parseCondition(raw, variableById)
@@ -40,10 +40,10 @@ export function conditionHtml(policy, variableById) {
     })
     .join("");
 
-  return `<div class="cx-cond">
-      <span class="cx-cond-label">when</span>
+  return `<div class="cx-flow-step">
+      <span class="cx-flow-label">SE</span>
       <span class="cx-clauses">${clauses}</span>
-      <button class="cx-copy-query" type="button" data-policy-id="${escapeHtml(policy.sys_id)}" title="Copy encoded query" aria-label="Copy encoded query">⧉</button>
+      <button class="cx-copy-query" type="button" data-policy-id="${escapeHtml(policy.sys_id)}" title="Copiar encoded query" aria-label="Copiar encoded query">⧉</button>
     </div>`;
 }
 
@@ -59,6 +59,61 @@ export function actionSummary(action) {
   return parts.join(" + ") || "sem acao";
 }
 
+const ICONS = {
+  policy:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  script:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13 4l-2 16"/></svg>',
+  show:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  hide:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17.6 17.6 0 0 1-3.2 3.5M6.6 6.9C3.4 8.8 2 12 2 12s3.5 6 10 6c1.5 0 2.9-.3 4.1-.8"/></svg>',
+  lock:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  clear:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 21-4.3-4.3a2 2 0 0 1 0-2.8L12 4.6a2 2 0 0 1 2.8 0l6.1 6.1a2 2 0 0 1 0 2.8L13 21H7Z"/><path d="M7 21h14M9 11l5 5"/></svg>',
+  value:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h8"/></svg>',
+};
+
+export function actionEffects(action) {
+  const effects = [];
+  if (action.visible === "true") effects.push({ icon: "show", label: "Mostrar" });
+  if (action.visible === "false") effects.push({ icon: "hide", label: "Esconder" });
+  if (action.mandatory === "true") {
+    effects.push({ icon: "mandatory", label: "Obrigatório" });
+  }
+  if (action.disabled === "true") {
+    effects.push({ icon: "lock", label: "Somente leitura" });
+  }
+  if (action.cleared === "true" || action.value_action === "clearValue") {
+    effects.push({ icon: "clear", label: "Limpar valor" });
+  }
+  if (action.value_action === "setValue") {
+    effects.push({ icon: "value", label: `Definir “${action.value}”` });
+  }
+  return effects;
+}
+
+function effectHtml(effect) {
+  const icon =
+    effect.icon === "mandatory"
+      ? '<span class="cx-effect-asterisk" aria-hidden="true">*</span>'
+      : ICONS[effect.icon];
+  return `<span class="cx-effect cx-effect-${effect.icon}">${icon}${escapeHtml(effect.label)}</span>`;
+}
+
+function cardHeader(kind, eyebrow, name, active) {
+  return `<div class="cx-card-head">
+      <span class="cx-type-icon cx-type-icon-${kind}">${ICONS[kind]}</span>
+      <span class="cx-card-heading">
+        <span class="cx-eyebrow">${eyebrow}</span>
+        <strong>${escapeHtml(name)}</strong>
+      </span>
+      <span class="cx-status ${active ? "" : "cx-status-off"}">${active ? "ATIVA" : "INATIVA"}</span>
+    </div>`;
+}
+
 export function renderCatalogView(data) {
   const { policies, affectedCount, varById, impactByVariableId } = buildCatalogMap(data);
   const activePolicies = policies.filter((policy) => policy.active === "true");
@@ -67,32 +122,78 @@ export function renderCatalogView(data) {
   const policyCard = (policy) => {
     const actions = policy.actions.length
       ? policy.actions
-          .map(
-            (action) =>
-              `<li><strong>${escapeHtml(action.variableLabel)}</strong> <span class="cx-varname">${escapeHtml(action.variableName || "")}</span> → ${escapeHtml(actionSummary(action))}</li>`,
-          )
+          .map((action) => {
+            const effects = actionEffects(action);
+            return `<div class="cx-action-row">
+              <div class="cx-effects">
+                ${effects.length ? effects.map(effectHtml).join("") : '<span class="cx-muted">sem ação configurada</span>'}
+              </div>
+              <div class="cx-action-target">
+                em <strong>${escapeHtml(action.variableLabel)}</strong>
+                ${action.variableName ? `<code>${escapeHtml(action.variableName)}</code>` : ""}
+              </div>
+            </div>`;
+          })
           .join("")
-      : '<li class="cx-muted">nenhuma ação em variável (pode ser só script)</li>';
+      : '<p class="cx-muted">Nenhuma ação em variável (pode ser só script).</p>';
 
-    return `<div class="cx-policy ${policy.active === "true" ? "" : "cx-inactive"}" data-policy-card="${escapeHtml(policy.sys_id)}">
-        <div class="cx-policy-head">
-          <span class="cx-badge">UI Policy</span>
-          <strong>${escapeHtml(policy.short_description || "(sem descrição)")}</strong>
-          ${policy.active === "true" ? "" : '<span class="cx-tag-off">inativa</span>'}
+    const meta = [
+      policy.on_load === "true" ? "onLoad" : "",
+      policy.reverse_if_false === "true" ? "reverse if false" : "",
+      policy.order ? `ordem ${policy.order}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    return `<article class="cx-policy ${policy.active === "true" ? "" : "cx-inactive"}" data-policy-card="${escapeHtml(policy.sys_id)}">
+        ${cardHeader("policy", "UI Policy", policy.short_description || "(sem descrição)", policy.active === "true")}
+        <div class="cx-flow">
+          ${conditionHtml(policy, varById)}
+          <div class="cx-flow-arrow" aria-hidden="true"><span>↓</span><span>ENTÃO</span></div>
+          <div class="cx-flow-step">
+            <span class="cx-flow-label">AÇÃO</span>
+            <div class="cx-action-list">${actions}</div>
+          </div>
         </div>
-        ${conditionHtml(policy, varById)}
-        <ul class="cx-actions">${actions}</ul>
-        <a class="cx-open" href="/catalog_ui_policy.do?sys_id=${escapeHtml(policy.sys_id)}" target="_blank" rel="noopener noreferrer">abrir policy ↗</a>
-      </div>`;
+        <div class="cx-card-foot">
+          <span class="cx-card-meta">${escapeHtml(meta)}</span>
+          <a class="cx-open" href="/catalog_ui_policy.do?sys_id=${escapeHtml(policy.sys_id)}" target="_blank" rel="noopener noreferrer">Abrir policy ↗</a>
+        </div>
+      </article>`;
   };
 
-  const scriptCard = (script) => `<div class="cx-script ${script.active === "true" ? "" : "cx-inactive"}" data-script-card="${escapeHtml(script.sys_id)}">
-      <span class="cx-badge cx-badge-script">Client Script</span>
-      <strong>${escapeHtml(script.name || "(sem nome)")}</strong>
-      ${script.active === "true" ? "" : '<span class="cx-tag-off">inativo</span>'}
-      <div class="cx-script-meta">${escapeHtml(script.type || "")}${script.resolved_variable_name ? ` · <code>${escapeHtml(script.resolved_variable_name)}</code>` : ""}</div>
-      <a class="cx-open" href="/catalog_script_client.do?sys_id=${escapeHtml(script.sys_id)}" target="_blank" rel="noopener noreferrer">abrir script ↗</a>
-    </div>`;
+  const scriptCard = (script) => {
+    const variable = script.resolved_variable_name || "";
+    const triggerLine =
+      script.type === "onChange" && variable
+        ? `${variable} muda`
+        : script.type === "onLoad"
+          ? "formulário carrega"
+          : script.type === "onSubmit"
+            ? "formulário é enviado"
+            : script.type === "onCellEdit"
+              ? "célula é editada"
+              : "gatilho acontece";
+
+    return `<article class="cx-script ${script.active === "true" ? "" : "cx-inactive"}" data-script-card="${escapeHtml(script.sys_id)}">
+      ${cardHeader("script", "Client Script", script.name || "(sem nome)", script.active === "true")}
+      <div class="cx-codebox">
+        <div class="cx-codebar"><span>&lt;/&gt; catalog_script_client</span><span>${escapeHtml(script.type || "")}</span></div>
+        <div class="cx-codelines">
+          <div><span>1</span><code>${escapeHtml(triggerLine)}</code></div>
+          <div><span>2</span><code>→ executa este script</code></div>
+        </div>
+      </div>
+      <div class="cx-trigger-chips">
+        <span>gatilho: <code>${escapeHtml(script.type || "—")}</code></span>
+        ${variable ? `<span>variável: <code>${escapeHtml(variable)}</code></span>` : ""}
+      </div>
+      <div class="cx-card-foot">
+        <span class="cx-card-meta"></span>
+        <a class="cx-open" href="/catalog_script_client.do?sys_id=${escapeHtml(script.sys_id)}" target="_blank" rel="noopener noreferrer">Abrir script ↗</a>
+      </div>
+    </article>`;
+  };
 
   const policyRows = policies.length
     ? policies.map(policyCard).join("")
@@ -153,7 +254,8 @@ export function renderCatalogView(data) {
     .join("");
 
   const bodyHtml = `<div class="cx-body">${warnings}
-      <div class="cx-stats" role="tablist" aria-label="Visões do Catalog X-Ray">
+      <div class="cx-stats" role="tablist" aria-label="Visões do Catalog X-Ray" data-active-index="0">
+        <span class="cx-stats-indicator" aria-hidden="true"></span>
         <button type="button" role="tab" data-panel-view="policies"><strong>${activePolicies.length}</strong><span>UI Policies ativas</span></button>
         <button type="button" role="tab" data-panel-view="variables"><strong>${affectedCount}</strong><span>variáveis afetadas</span></button>
         <button type="button" role="tab" data-panel-view="scripts"><strong>${data.clientScripts.length}</strong><span>Client Scripts</span></button>
@@ -167,37 +269,60 @@ export function renderCatalogView(data) {
     </div>`;
 
   function bind(panel) {
-    const showView = (view) => {
+    const viewOrder = ["policies", "variables", "scripts"];
+    let currentView = null;
+
+    const animateIn = (element) => {
+      if (!element) return;
+      element.classList.remove("cx-view-enter");
+      void element.offsetWidth;
+      element.classList.add("cx-view-enter");
+    };
+
+    const showView = (view, { animate = true } = {}) => {
+      const changed = currentView !== view;
+      currentView = view;
+      const stats = panel.querySelector(".cx-stats");
+      if (stats) stats.dataset.activeIndex = String(viewOrder.indexOf(view));
+
       panel.querySelectorAll("[data-panel-view]").forEach((button) => {
         const selected = button.dataset.panelView === view;
         button.classList.toggle("cx-stat-active", selected);
         button.setAttribute("aria-selected", String(selected));
       });
       panel.querySelectorAll("[data-view-section]").forEach((section) => {
-        section.classList.toggle("cx-view-hidden", section.dataset.viewSection !== view);
+        const selected = section.dataset.viewSection === view;
+        section.classList.toggle("cx-view-hidden", !selected);
+        if (selected && changed && animate) animateIn(section);
       });
       panel.querySelector(".cx-body")?.scrollTo({ top: 0 });
     };
 
-    const showVariableList = () => {
-      panel.querySelector(".cx-variable-list")?.classList.remove("cx-view-hidden");
+    const showVariableList = ({ animate = true } = {}) => {
+      const list = panel.querySelector(".cx-variable-list");
+      list?.classList.remove("cx-view-hidden");
       panel
         .querySelectorAll("[data-variable-detail]")
         .forEach((detail) => detail.classList.add("cx-view-hidden"));
+      if (animate) animateIn(list);
     };
 
     const selectVariable = (variableId) => {
       showView("variables");
       panel.querySelector(".cx-variable-list")?.classList.add("cx-view-hidden");
       panel.querySelectorAll("[data-variable-detail]").forEach((detail) => {
-        detail.classList.toggle("cx-view-hidden", detail.dataset.variableDetail !== variableId);
+        const selected = detail.dataset.variableDetail === variableId;
+        detail.classList.toggle("cx-view-hidden", !selected);
+        if (selected) animateIn(detail);
       });
       panel.querySelector(".cx-body")?.scrollTo({ top: 0 });
     };
 
     panel.querySelectorAll("[data-panel-view]").forEach((button) => {
       button.addEventListener("click", () => {
-        if (button.dataset.panelView === "variables") showVariableList();
+        if (button.dataset.panelView === "variables") {
+          showVariableList({ animate: false });
+        }
         showView(button.dataset.panelView);
       });
     });
@@ -205,10 +330,10 @@ export function renderCatalogView(data) {
       button.addEventListener("click", () => selectVariable(button.dataset.variableRow));
     });
     panel.querySelectorAll(".cx-back").forEach((button) => {
-      button.addEventListener("click", showVariableList);
+      button.addEventListener("click", () => showVariableList());
     });
 
-    showView("policies");
+    showView("policies", { animate: false });
     return { showView, selectVariable };
   }
 

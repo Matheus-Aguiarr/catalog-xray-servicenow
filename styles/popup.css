@@ -78,8 +78,7 @@ header {
 
 @media (prefers-color-scheme: dark) {
   .logo {
-    background: linear-gradient(145deg, #c9eed8, #8fd0ae);
-    color: #12332c;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.4), 0 0 0 1px rgba(143, 208, 174, 0.35), 0 5px 16px rgba(0, 0, 0, 0.35);
   }
 }
 

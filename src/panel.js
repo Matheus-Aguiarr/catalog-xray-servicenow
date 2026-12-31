@@ -216,10 +216,10 @@ export function createPanelController({
       <span class="cx-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="m9 9 6 6M15 9l-6 6" stroke="#8fd0ae"/></svg></span>
       <span class="cx-title">Catalog X-Ray</span>
       <span class="cx-subtitle">${escapeHtml(title)}</span>
-      <button class="cx-settings-button" title="Configurações" aria-label="Configurações">⚙</button>
-      <button class="cx-min" title="Minimizar" aria-label="Minimizar">–</button>
-      <button class="cx-expand" title="Expandir" aria-label="Expandir">▢</button>
-      <button class="cx-close" title="Fechar" aria-label="Fechar">×</button>
+      <button class="cx-settings-button${state.settingsOpen ? " cx-active" : ""}" title="Configurações" aria-label="Configurações" aria-expanded="${state.settingsOpen}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></svg></button>
+      <button class="cx-min" title="Minimizar" aria-label="Minimizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <button class="cx-expand" title="Expandir" aria-label="Expandir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H5v4M15 5h4v4M19 15v4h-4M5 15v4h4"/></svg></button>
+      <button class="cx-close" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
     </div>
     <div class="cx-settings${state.settingsOpen ? " cx-settings-open" : ""}"><div class="cx-settings-inner">
       <div class="cx-setting-row">
@@ -299,6 +299,8 @@ export function createPanelController({
       }
       state.settingsOpen = openingSettings;
       settings?.classList.toggle("cx-settings-open", state.settingsOpen);
+      panel.querySelector(".cx-settings-button")?.classList.toggle("cx-active", state.settingsOpen);
+      panel.querySelector(".cx-settings-button")?.setAttribute("aria-expanded", String(state.settingsOpen));
     });
 
     const captureButton = panel.querySelector(".cx-shortcut-capture");

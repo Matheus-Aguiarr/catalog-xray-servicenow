@@ -132,26 +132,51 @@ html[data-catalog-xray-theme="dark"] #catalog-xray-panel .cx-logo {
 #catalog-xray-panel .cx-close,
 #catalog-xray-panel .cx-settings-button,
 #catalog-xray-panel .cx-expand {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
   background: none;
-  border: none;
+  border: 1px solid transparent;
   color: var(--cx-muted);
-  font-size: 15px;
   cursor: pointer;
-  padding: 3px;
+  padding: 0;
   line-height: 1;
-  border-radius: 7px;
-  transition: background-color 160ms var(--cx-motion), color 160ms var(--cx-motion), transform 160ms var(--cx-motion);
+  border-radius: 8px;
+  transition: background-color 160ms var(--cx-motion), border-color 160ms var(--cx-motion), color 160ms var(--cx-motion), transform 160ms var(--cx-motion);
 }
+#catalog-xray-panel .cx-min svg,
+#catalog-xray-panel .cx-close svg,
+#catalog-xray-panel .cx-settings-button svg,
+#catalog-xray-panel .cx-expand svg { width: 16px; height: 16px; }
 #catalog-xray-panel .cx-min:hover,
 #catalog-xray-panel .cx-close:hover,
 #catalog-xray-panel .cx-settings-button:hover,
 #catalog-xray-panel .cx-expand:hover {
   background: var(--cx-surface-raised);
+  border-color: var(--cx-border-soft);
   color: var(--cx-text);
+}
+#catalog-xray-panel .cx-min:active,
+#catalog-xray-panel .cx-close:active,
+#catalog-xray-panel .cx-settings-button:active,
+#catalog-xray-panel .cx-expand:active { transform: scale(0.94); }
+#catalog-xray-panel .cx-min:focus-visible,
+#catalog-xray-panel .cx-close:focus-visible,
+#catalog-xray-panel .cx-settings-button:focus-visible,
+#catalog-xray-panel .cx-expand:focus-visible {
+  outline: 2px solid var(--cx-accent);
+  outline-offset: 1px;
+}
+#catalog-xray-panel .cx-settings-button.cx-active {
+  background: var(--cx-accent-soft);
+  border-color: var(--cx-border-soft);
+  color: var(--cx-accent);
 }
 #catalog-xray-panel .cx-expand { display: none; }
 #catalog-xray-panel.cx-collapsed .cx-min { display: none; }
-#catalog-xray-panel.cx-collapsed .cx-expand { display: inline-block; }
+#catalog-xray-panel.cx-collapsed .cx-expand { display: grid; }
 #catalog-xray-panel.cx-dragging { opacity: 0.97; }
 #catalog-xray-panel.cx-dragging .cx-header { cursor: grabbing; }
 

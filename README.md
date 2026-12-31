@@ -6,6 +6,8 @@ See which Catalog UI Policies and Client Scripts affect each variable of a Servi
 
 Catalog X-Ray is a Chrome extension for ServiceNow developers and administrators. Open a Catalog Item and it shows, directly in the Variables related list, how many active UI Policies and Client Scripts are linked to each variable. Click a badge or use the floating panel to inspect the logic behind that field.
 
+![Catalog X-Ray demo: badges in the Variables related list opening the UI Policy and Client Script logic for a variable](docs/demo.gif)
+
 ## Why
 
 Understanding why a catalog variable appears, disappears, becomes mandatory, or changes behavior usually means jumping between the Catalog Item, UI Policies, UI Policy Actions, and Client Scripts.
@@ -31,6 +33,11 @@ Catalog X-Ray puts that map where the work happens: beside the variable itself.
 - **Alt + Shift + X** also toggles the panel.
 - Custom/vanity ServiceNow domains can be enabled one origin at a time from the extension popup.
 - Panel position and shortcut preference are saved locally in Chrome.
+- Light/dark glass theme that follows the ServiceNow instance, with Auto / Light / Dark override in settings.
+
+![Catalog X-Ray switching between dark and light themes](docs/theme.gif)
+
+![Catalog X-Ray panel being dragged and restored to its default position](docs/drag.gif)
 
 ## Install locally
 

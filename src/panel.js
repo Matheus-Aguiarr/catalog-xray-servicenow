@@ -15,6 +15,7 @@ export function createPanelController({
     settingsOpen: false,
     position: null,
     returnPosition: null,
+    shiftReasons: new Set(),
     themePreference: "auto",
     resolvedTheme: "light",
     viewController: null,
@@ -26,7 +27,7 @@ export function createPanelController({
     return windowImpl.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   }
 
-  function animatePanelHeight(panel, mutate) {
+  function animatePanelHeight(panel, mutate, reason = null) {
     if (!panel || prefersReducedMotion()) {
       mutate();
       return;
@@ -39,7 +40,7 @@ export function createPanelController({
       panel.style.height = "";
       return;
     }
-    fitPanelToViewport(panel, endHeight);
+    fitPanelToViewport(panel, endHeight, reason);
     panel.classList.add("cx-animating-height");
     panel.style.height = `${startHeight}px`;
     panel.getBoundingClientRect();
@@ -50,7 +51,7 @@ export function createPanelController({
     }, 380);
   }
 
-  function fitPanelToViewport(panel, projectedHeight) {
+  function fitPanelToViewport(panel, projectedHeight, reason = null) {
     if (!panel || !state.position) return;
     const margin = 8;
     const rect = panel.getBoundingClientRect();
@@ -60,11 +61,15 @@ export function createPanelController({
     );
     const desiredTop = Math.min(Math.max(rect.top, margin), maxTop);
     const deltaY = rect.top - desiredTop;
-    if (Math.abs(deltaY) < 1) return;
+    if (Math.abs(deltaY) < 1) {
+      if (reason && state.returnPosition) state.shiftReasons.add(reason);
+      return;
+    }
 
     if (!state.returnPosition) {
       state.returnPosition = { left: rect.left, top: rect.top };
     }
+    if (reason) state.shiftReasons.add(reason);
     state.position = { left: rect.left, top: desiredTop };
     applyPosition(panel);
     if (!prefersReducedMotion() && panel.animate) {
@@ -83,6 +88,7 @@ export function createPanelController({
     const start = panel.getBoundingClientRect();
     state.position = state.returnPosition;
     state.returnPosition = null;
+    state.shiftReasons.clear();
     applyPosition(panel);
     settingsStore.savePanelPosition(state.position);
     if (prefersReducedMotion() || !panel.animate) return;
@@ -210,6 +216,7 @@ export function createPanelController({
         headerElement.removeEventListener("pointerup", finish);
         headerElement.removeEventListener("pointercancel", finish);
         state.returnPosition = null;
+        state.shiftReasons.clear();
         settingsStore.savePanelPosition(state.position);
       };
 
@@ -298,7 +305,7 @@ export function createPanelController({
       animatePanelHeight(panel, () => {
         state.collapsed = false;
         panel.classList.remove("cx-collapsed");
-      });
+      }, "expand");
     });
 
     const settings = panel.querySelector(".cx-settings");
@@ -308,7 +315,7 @@ export function createPanelController({
         animatePanelHeight(panel, () => {
           state.collapsed = false;
           panel.classList.remove("cx-collapsed");
-        });
+        }, "expand");
       }
       const openingSettings = !state.settingsOpen;
       if (openingSettings) {
@@ -321,18 +328,13 @@ export function createPanelController({
           ) +
           settingsHeight +
           10;
-        fitPanelToViewport(panel, projectedHeight);
+        fitPanelToViewport(panel, projectedHeight, "settings");
       }
       state.settingsOpen = openingSettings;
       settings?.classList.toggle("cx-settings-open", state.settingsOpen);
-      if (!openingSettings && state.returnPosition) {
-        const settingsHeight =
-          settings?.querySelector(".cx-settings-inner")?.scrollHeight || 0;
-        const closedHeight =
-          panel.getBoundingClientRect().height - settingsHeight - 10;
-        if (state.returnPosition.top + closedHeight <= windowImpl.innerHeight - 8) {
-          returnPanelHome(panel);
-        }
+      if (!openingSettings) {
+        state.shiftReasons.delete("settings");
+        if (state.shiftReasons.size === 0) returnPanelHome(panel);
       }
     });
 
@@ -385,6 +387,7 @@ export function createPanelController({
     panel.querySelector(".cx-position-reset")?.addEventListener("click", async () => {
       state.position = null;
       state.returnPosition = null;
+      state.shiftReasons.clear();
       animatePositionReset(panel);
       await settingsStore.resetPanelPosition();
     });

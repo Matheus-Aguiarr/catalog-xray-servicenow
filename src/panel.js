@@ -132,7 +132,7 @@ export function createPanelController({
 
   function header(title) {
     return `<div class="cx-header">
-      <span class="cx-logo">X</span>
+      <span class="cx-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="m9 9 6 6M15 9l-6 6" stroke="#8fd0ae"/></svg></span>
       <span class="cx-title">Catalog X-Ray</span>
       <span class="cx-subtitle">${escapeHtml(title)}</span>
       <button class="cx-settings-button" title="Configurações" aria-label="Configurações">⚙</button>

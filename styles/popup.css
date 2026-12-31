@@ -134,3 +134,5 @@ code { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Consolas
 @media (prefers-reduced-motion: reduce) {
   button { transition-duration: 0.01ms !important; }
 }
+
+.logo svg{width:21px;height:21px}

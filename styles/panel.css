@@ -517,3 +517,5 @@ html[data-catalog-xray-theme="dark"] #catalog-xray-panel .cx-type-icon-script{ba
 #catalog-xray-panel .cx-trigger-chips{display:flex;flex-wrap:wrap;gap:5px;padding:0 11px 10px}
 #catalog-xray-panel .cx-trigger-chips span{padding:4px 8px;border:1px solid var(--cx-border-soft);border-radius:999px;background:var(--cx-script-soft);color:var(--cx-script);font-size:10px}
 #catalog-xray-panel .cx-trigger-chips code{font-weight:700}
+
+#catalog-xray-panel .cx-logo svg{width:19px;height:19px}

@@ -21,6 +21,53 @@ export function createPanelController({
 
   const getPanel = () => documentImpl.getElementById("catalog-xray-panel");
 
+  function prefersReducedMotion() {
+    return windowImpl.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  }
+
+  function animatePanelHeight(panel, mutate) {
+    if (!panel || prefersReducedMotion()) {
+      mutate();
+      return;
+    }
+    const startHeight = panel.getBoundingClientRect().height;
+    mutate();
+    panel.style.height = "auto";
+    const endHeight = panel.getBoundingClientRect().height;
+    if (Math.abs(endHeight - startHeight) < 1) {
+      panel.style.height = "";
+      return;
+    }
+    panel.classList.add("cx-animating-height");
+    panel.style.height = `${startHeight}px`;
+    panel.getBoundingClientRect();
+    panel.style.height = `${endHeight}px`;
+    windowImpl.setTimeout(() => {
+      panel.classList.remove("cx-animating-height");
+      panel.style.height = "";
+    }, 380);
+  }
+
+  function animatePositionReset(panel) {
+    const start = panel.getBoundingClientRect();
+    panel.style.left = "";
+    panel.style.top = "";
+    panel.style.right = "";
+    panel.style.bottom = "";
+    if (prefersReducedMotion() || !panel.animate) return;
+    const end = panel.getBoundingClientRect();
+    const deltaX = start.left - end.left;
+    const deltaY = start.top - end.top;
+    if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return;
+    panel.animate(
+      [
+        { transform: `translate(${deltaX}px, ${deltaY}px)` },
+        { transform: "translate(0, 0)" },
+      ],
+      { duration: 440, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  }
+
   function applyTheme() {
     const detected = detectInstanceTheme({ documentImpl, windowImpl });
     state.resolvedTheme = resolveTheme(state.themePreference, detected);
@@ -147,7 +194,7 @@ export function createPanelController({
       <button class="cx-expand" title="Expandir" aria-label="Expandir">▢</button>
       <button class="cx-close" title="Fechar" aria-label="Fechar">×</button>
     </div>
-    <div class="cx-settings">
+    <div class="cx-settings${state.settingsOpen ? " cx-settings-open" : ""}"><div class="cx-settings-inner">
       <div class="cx-setting-row">
         <div><strong>Tema</strong><span>Segue a instância por padrão</span></div>
         <div class="cx-theme-options" data-selected="auto" role="group" aria-label="Tema do Catalog X-Ray">
@@ -169,7 +216,7 @@ export function createPanelController({
         <button class="cx-position-reset cx-ghost-button" type="button">Restaurar</button>
       </div>
       <p class="cx-settings-foot">Também abre pelo ícone da extensão ou com <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd>.</p>
-    </div>`;
+    </div></div>`;
   }
 
   function render(title, bodyHtml, queriesByPolicyId = new Map()) {
@@ -189,19 +236,27 @@ export function createPanelController({
       panel.classList.add("cx-hidden");
     });
     panel.querySelector(".cx-min")?.addEventListener("click", () => {
-      state.collapsed = true;
-      panel.classList.add("cx-collapsed");
+      animatePanelHeight(panel, () => {
+        state.collapsed = true;
+        panel.classList.add("cx-collapsed");
+      });
     });
     panel.querySelector(".cx-expand")?.addEventListener("click", () => {
-      state.collapsed = false;
-      panel.classList.remove("cx-collapsed");
+      animatePanelHeight(panel, () => {
+        state.collapsed = false;
+        panel.classList.remove("cx-collapsed");
+      });
     });
 
     const settings = panel.querySelector(".cx-settings");
     settings?.classList.toggle("cx-settings-open", state.settingsOpen);
     panel.querySelector(".cx-settings-button")?.addEventListener("click", () => {
-      state.collapsed = false;
-      panel.classList.remove("cx-collapsed");
+      if (state.collapsed) {
+        animatePanelHeight(panel, () => {
+          state.collapsed = false;
+          panel.classList.remove("cx-collapsed");
+        });
+      }
       state.settingsOpen = !state.settingsOpen;
       settings?.classList.toggle("cx-settings-open", state.settingsOpen);
     });
@@ -254,10 +309,7 @@ export function createPanelController({
 
     panel.querySelector(".cx-position-reset")?.addEventListener("click", async () => {
       state.position = null;
-      panel.style.left = "";
-      panel.style.top = "";
-      panel.style.right = "";
-      panel.style.bottom = "";
+      animatePositionReset(panel);
       await settingsStore.resetPanelPosition();
     });
 

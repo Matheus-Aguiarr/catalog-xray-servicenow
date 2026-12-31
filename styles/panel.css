@@ -518,3 +518,8 @@ html[data-catalog-xray-theme="dark"] #catalog-xray-panel .cx-type-icon-script{ba
 #catalog-xray-panel .cx-trigger-chips code{font-weight:700}
 
 #catalog-xray-panel .cx-logo svg{width:19px;height:19px}
+
+#catalog-xray-panel.cx-animating-height{overflow:hidden!important;transition:height 360ms var(--cx-motion)}
+@media (prefers-reduced-motion: reduce){
+  #catalog-xray-panel .cx-settings,#catalog-xray-panel .cx-settings-inner{transition-duration:.01ms!important}
+}
